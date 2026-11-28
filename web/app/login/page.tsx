@@ -1,94 +1,95 @@
 // web/app/login/page.tsx
 
-// 全体の概要
-// - ログインページ
-// - ログイン画面で入力したメールアドレスとパスワードを受け取り、Supabaseで確認(認証)できれば、ログイン状態を作る、 成功時にホーム画面(/mypage)へ遷移するページ
+// 【全体の概要】
+// # ログインページ
+// # 入口制御(AuthEntryGuard.tsx) 実行後、ログインフォームで入力したメールアドレスとパスワードを受け取り、
+// Supabaseで確認(認証)できれば、ログイン状態を作る、 成功時にホーム画面(/mypage)へ遷移するコンポーネント
+// # ログインフォームの入力・送信・失敗表示を行う
 
 
 
 
-// 役割
-// - 画面にメールアドレス欄とパスワード欄を出す
-// - 入力欄の値・エラーメッセージ・ロディング状態をuseStateで管理(入力した内容を一時的に保存する)
-// - ログインボタンが押されたらhandleLoginでsupabase.auth.signInWithPassword()を実行する
-// Supabaseにメールアドレスとパスワードを送って認証する(Supabaseに「この人は正しいユーザーですか？」と確認する)
-// 成功なら画面遷移、失敗ならエラーメッセージを表示する
+// 【役割】
+// # LoginFormコンポーネント が入力・送信を担当
+// # LoginPageコンポーネント が入口制御
+// - LoginPageコンポーネント の 入口制御(AuthEntryGuard.tsx) で認証状態を確認し、認証状態が未ログインの場合だけログインフォーム(LoginFormコンポーネント)を作成。
+// # ログインフォームを表示
+// # 画面にメールアドレス欄とパスワード欄を表示・入力・入力内容送信・エラー表示
+// # 入力欄の値・エラーメッセージ・ローディング状態をuseStateで管理(入力した内容を一時的に保存する)
+// # ログインボタンが押されたら handleLogin で supabase.auth.signInWithPassword() を実行する
+// - Supabase にメールアドレスとパスワードを送って認証する(Supabaseに「この人は正しいユーザーですか？」と確認する)
+// - 成功なら画面遷移、失敗ならエラーメッセージを表示する
 
 
 
 
 
 
-// ポイント
-// - login/page.tsx は 入口
-// - ログイン画面はClient Component
-// - 認証の本体は supabase.auth.signInWithPassword で行う
-// - ログイン画面の後に、API側で「ログイン済み本人か」を確認する(認証・認可の土台)
-// - client.ts の supabase は、 ブラウザ側から Supabase Auth にアクセスするための共通窓口。
-// ログイン画面では、 メール入力・パスワード入力し、 supabase.auth.signInWithPassword(...) で認証を行う流れ
-// その後、ログイン状態を今後使うことで、 診断開始APIで userId を body から受け取らない セッションから user を取得する 他人の diagnosisId を使えないようにする
-// - try / catch / finally によりログイン通信中、認証失敗とは別のエラーが起きた場合の処理を追加
-// - requiredによる必須入力チェックを追加(空欄送信を防ぐ)
+// 【ポイント】
+// # login/page.tsx は 入口
+// # ログイン画面はClient Component
+// # 認証の本体は supabase.auth.signInWithPassword(...) で行う
+// # ログイン画面の後に、API側で「ログイン済み本人か」を確認する(認証・認可の土台)
+// # client.ts の supabase は、 ブラウザ側から Supabase Auth にアクセスするための共通窓口。
+// - ログイン画面では、 メール入力・パスワード入力し、 supabase.auth.signInWithPassword(...) で認証を行う流れ
+// - その後、ログイン状態を今後使うことで、 診断開始APIで userId を body から受け取らない セッションから user を取得する 他人の diagnosisId を使えないようにする
+// # try / catch / finally によりログイン通信中、認証失敗とは別のエラーが起きた場合の処理を追加
+// # requiredによる必須入力チェックを追加(空欄送信を防ぐ)
 
 
 
-// ログインする
+// # ログインする
 // - Button
 // - 認証処理を実行
 
-// 新規登録はこちら
+// # 新規登録はこちら
 // - Link
 // - 補助的な画面移動
 
-// トップページへ戻る
+// # トップページへ戻る
 // - Link
 // - 補助的な画面移動
 
 
 
-// useState
+// # useState
 // - 入力値や表示状態をJavaScript側で持つためのもの
 // - email に メールアドレスを保存・password にパスワードを保存して、入力するたびにstateを更新
 // - ボタンを押したときにSupabaseへ渡すため
 
-// onSubmit
+// # onSubmit
 // - フォーム送信時に処理を動かす
 // - ボタンを押した時にSupabase Authへログイン要求を送る
-//  ログイン画面は、見た目だけでは意味がなく、ボタン押下で認証処理を呼ぶところまでが本体のため
+// ログイン画面は、見た目だけでは意味がなく、ボタン押下で認証処理を呼ぶところまでが本体のため
 
-// preventDefault()
+// # preventDefault()
 // - フォーム送信時、ページ再読み込み防止
 
-// supabase.auth.signInWithPassword()
+// # supabase.auth.signInWithPassword()
 // - 認証の本体
 // - Supabaseにログイン要求を送る
 
-// if (error) return;
+// # if (error) return;
 // - 失敗時時、ログインさせない
 // - errorがあればエラーメッセージ表示・無ければ成功、マイページへ遷移
 
-// router.push()
-// - 成功後にページ移動する
-
-// finally
+// # finally
 // 最後に必ずやる処理
 
-// required
+// # required
 // - 空欄送信防止
 
-// disabled={isLoading}
+// # disabled={isLoading}
 // - ローディング状態を入れる
 // - 二重送信防止
 
 
 
-// login/page.tsx
-// → ログイン処理・入力値・エラー表示を担当する
+// # login/page.tsx
+// - ログイン処理・入力値・エラー表示を担当する
 
-// Button.tsx
-// → ボタンの共通デザインを担当する
-
-
+// # Button.tsx
+// - ボタンの共通デザインを担当する
 
 
 
@@ -97,25 +98,47 @@
 
 
 
-// このファイル内の流れ
+
+
+// 【このファイル内の流れ】
+
 
 // /login にアクセス
-//     ↓
-// メールアドレス入力 パスワード入力
-//     ↓
-// requiredが空欄かチェック
-//     ↓
-// ログインボタンを押す
-//     ↓
-// handleLogin実行
-//     ↓
-// supabase.auth.signInWithPassword() の中でSupabase Auth に email / password 送信(認証)
-//     ↓
-// 成功 → 次のページ(/mypage)へ移動
-// 失敗 → エラーメッセージ(errorMessage)表示
-// 未登録 → 「新規登録はこちら」から /signup へ移動
-// 例外 → catch で共通エラー表示
-// 最後 → finally でisLoading をfalseに戻す
+//   ↓
+// AuthEntryGuard で入口制御
+//   ├─ 認証確認中 → 待機
+//   ├─ 認証取得エラー → エラー表示
+//   ├─ 通常ユーザー → 通常ユーザー向けの処理
+//   ├─ 未ログイン
+//   |       ↓
+//   |     ログインフォーム表示
+//   |       ↓
+//   |     メールアドレス入力 パスワード入力
+//   |       ↓
+//   |     ログインボタンを押す
+//   |       ↓
+//   |     requiredが空欄かチェック
+//   |       ↓
+//   |     handleLogin実行
+//   |       ↓
+//   |     supabase.auth.signInWithPassword() の中でSupabase Auth に email / password 送信(認証)
+//   |       ↓
+//   |     成功 → 次のページ(/mypage)へ移動
+//   |     失敗 → エラーメッセージ(errorMessage)表示
+//   |     未登録 → 「新規登録はこちら」から /signup へ移動
+//   |     例外 → catch で共通エラー表示
+//   |     最後 → finally でisLoading をfalseに戻す
+//.  |
+//   └─ ゲスト
+//        ↓
+//      GuestExitPanel
+//        ├─ キャンセル → ゲスト継続
+//        ├─ 失敗 → エラー表示、フォームは開かない
+//        └─ 終了確認成功
+//             ↓
+//           同じ登録・ログインURLを読み直す
+//             ↓
+//           未ログインを確認してフォーム表示
 
 
 
@@ -136,10 +159,9 @@
 
 "use client";
 
-import { useState } from "react"; 
-// クライアント側用のSupabaseインスタンスを読み込む
+import { useEffect, useRef, useState } from "react";
+// # クライアント側用のSupabaseインスタンスを読み込む
 import { supabase } from "@/lib/supabase/client";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
@@ -149,40 +171,148 @@ import Card from "@/components/ui/Card";
 import LinkButton from "@/components/ui/LinkButton";
 import SiteHeader from "@/components/ui/layout/SiteHeader";
 import SiteFooter from "@/components/ui/layout/SiteFooter";
+// # ログイン用の認証状態に応じた入口制御
+import AuthEntryGuard from "@/components/auth/AuthEntryGuard";
 
+
+// ### ログイン用の入口制御 と ログインフォームの分離
+
+
+// ### ログイン用の入口制御(AuthEntryGuard)を配置
+// # ゲスト終了を確認するまでは、ログインフォームをマウントしないため
+// # AuthEntryGuard.tsx にて 未ログイン確認後だけ LoginForm(ログイン画面) を表示する。
+// # `LoginPage` と `LoginForm` を分けたことで、認証状態が ゲストなどの状態へ変わった場合に、フォームを取り外し、フォーム入力用state も破棄できる構成
 export default function LoginPage() {
-  const router = useRouter();
+  return (
+    <AuthEntryGuard destination="/login">
+      <LoginForm />
+    </AuthEntryGuard>
+  );
+}
 
+
+// ### 入力・送信を担当するフォームを定義
+
+// ### フォーム入力値・処理状態 を管理
+
+// # 入力値はフォームで管理する。
+// - ゲスト状態などへ変化して取り外されると、入力用stateも破棄される。
+function LoginForm() {
+
+  // # メールアドレスの入力値 の状態を管理
   const [email, setEmail] = useState("");
+  // # パスワードの入力値 の状態を管理
   const [password, setPassword] = useState("");
+
+  // # ログイン失敗時、表示するエラーメッセージを管理
   const [errorMessage, setErrorMessage] = useState("");
+  // # 入力内容を送信中・読み込み中・ボタン無効化の表示 を管理
   const [isLoading, setIsLoading] = useState(false);
 
-// ログインボタンを押した後実行する処理
+  // # フォームが現在マウントされているかの印を管理
+  // - isMountedRef は、送信済みリクエストをキャンセルしない。
+  // マウントされていない場合の状態更新を止めるためのもの
+  const isMountedRef = useRef(false);
+  // # フォーム送信処理実行中かどうかの印を管理
+  // - 送信処理の重複を止めるため
+  const inFlightRef = useRef(false);
+
+
+  // ### フォームのマウント状態を管理する useEffect
+  useEffect(() => {
+    // # フォームがマウント時の処理
+    // # 現在、マウントしている状態の印(true)にする
+    isMountedRef.current = true;
+
+    // # フォームがアンマウント時(取り外し時)の処理
+    // # 取り外された場合、マウントしていない状態の印(false)にする
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+
+  // ### フォーム送信開始処理 と直前再確認
+
+  // # フォーム送信時(ログインボタンを押した時)実行する処理。
+  // - 引数はフォームイベント((e: React.FormEvent<HTMLFormElement>))
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
-    // フォーム送信時のページ再読み込みされるのを防ぐ
+
+    // ### フォーム入力値 と マウント状態 管理
+
+    // # フォーム送信時のページ再読み込みされるのを防ぐ
     e.preventDefault();
+
+    // # フォームがマウントされていない(取り外し済み) or フォーム送信中 の場合、処理中止。
+    if (!isMountedRef.current || inFlightRef.current) {
+      return;
+    }
+
+    // # フォーム送信処理実行中の印をつける
+    // - 送信処理の二重送信を防ぐため
+    inFlightRef.current = true;
+
+    // # 前回のエラーメッセージ表示を削除
     setErrorMessage("");
+    // # ボタンをフォーム送信中表示にする
+    // - `ログイン中`表示にする
     setIsLoading(true);
 
-    // signInWithPassword がログイン処理を行う
-    // - Supabase Auth に「このメールアドレスとパスワードでログインできますか？」と確認(認証)
+    // ### ログイン要求 と エラー処理
 
-    // const error = result.error
-    // - 返ってきたオブジェクトからerrorプロパティだけ取り出しerrorという変数に入れる
     try {
+
+      // ### 現在の認証情報(session)が正しいかどうかチェック
+      // # 入口制御実行後(AuthEntryGuard.tsx)に別タブなどでゲスト状態へ変わった場合にも可能な範囲でフォーム送信を止める確認処理
+
+      // # 現在のsession(認証) を取得
+      // - フォーム送信直前の session を取得し、確認
+      const {
+        data: { session: currentSession },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      // # session(認証)取得中にマウント状態が変わった場合、処理中止
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      // # session(認証)取得失敗 or すでに認証状態がある場合の エラー処理
+      // - 再読み込みを案内し、ログイン要求を送らず処理中止
+      if (sessionError || currentSession) {
+        setErrorMessage(
+          "認証情報が変わったか、確認できませんでした。" + "再読み込みしてからお試しください。",
+        );
+        return;
+      }
+
+      // ### メールアドレス・パスワード を元に ログイン要求・ログイン処理 を実行
+
+      // # supabase.auth.signInWithPassword(...) でログイン処理を行う。
+      // - Supabase Auth に対して「このメールアドレスとパスワードでログインできますか？」と ログイン要求
       const result = await supabase.auth.signInWithPassword({
         email: email,
         password: password,
       });
 
+      // # ログイン処理(supabase.auth.signInWithPassword)実行中にマウント状態が変わった場合、処理中止
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      // # 返ってきたオブジェクトからerrorプロパティだけ取り出しerrorという変数に入れ、扱う。
       const error = result.error;
       
+      // # ログイン処理失敗の場合の エラー処理
       if (error) {
-        console.error("ログインに失敗しました:", error)
-        // 登録したメールアドレスによる確認が未確認の場合のエラー表示
 
-        // error.code
+        console.error("ログインに失敗しました:", error)
+
+        // # ログイン処理失敗の場合の エラーメッセージ・案内 表示(新規登録時、メール確認未完了の場合)
+        // - 以前、新規登録フォームにて登録情報を入力し送信済みだが、登録確認メールにて確認処理を行なっていない場合のエラー表示
+        // - 確認メールにて確認処理を実行することを案内
+
+        // # error.code
         // - `code` はプログラムが、何のエラーなのかを判断するための値
         if (error.code === "email_not_confirmed") {
           setErrorMessage(
@@ -190,24 +320,55 @@ export default function LoginPage() {
           );
           return;
         }
-        // 新規登録完了後、登録した内容と入力したメールアドレスまたはパスワードが不一致の場合のエラー表示
+        // # ログイン処理失敗の場合の エラーメッセージ・案内 表示(新規登録時、メール確認完了済みの場合)
+        // - 以前に新規登録情報送信・登録確認メールにて確認処理 完了後、
+        // 登録した内容と入力したメールアドレス or パスワードが不一致 etc の場合のエラー表示
         setErrorMessage(
           "メールアドレスまたはパスワードが正しくありません。",
         );
         return;
       }
-      // ログイン成功後にページ遷移
-      router.push("/mypage");
+      // # ログイン処理成功時は、ログイン後の認証状態を AuthEntryGuard.tsx が受け取り、マイページへ遷移する構成。
+
+      // ### ログイン成功時の流れ
+      // # signInWithPassword に成功
+      // ↓
+      // # 共通hook が `member` を受け取る。
+      // ↓
+      // # AuthEntryGuard が LoginForm を取り外す。
+      // ↓
+      // # AuthEntryGuard の Effect が /mypage へ遷移する。
+
+
+    // # ログイン処理中の例外のエラー処理
     } catch (error) {
+      // # マウント状態が変わっていた場合、表示、更新を中止
+      if (!isMountedRef.current) {
+        return;
+      }
+
       console.error("ログイン中にエラーが発生しました:", error);
+
+      // # 利用者向けのエラー表示
       setErrorMessage(
         "ログイン処理中にエラーが発生しました。時間をおいて再度お試しください。"
       );
+    // # try内の ログイン処理成功・ログイン処理失敗・途中の return でも最後に必ず実行する処理
     } finally {
-      // ローディング状態を解除
-      setIsLoading(false);
+      // # フォーム送信処理実行中の印を解除する
+      // - 重複実行防止のため
+      // - 再試行可能状態にする。
+      inFlightRef.current = false;
+
+      // # フォームがまだマウントされているか確認し、まだマウント状態の場合のみ送信中状態(ログイン処理中状態)を解除する
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   };
+
+
+  // ### ログインフォーム・ページの表示
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -230,22 +391,33 @@ export default function LoginPage() {
         </header>
 
         {/*
-          入力フォーム
-          - ひとまとまりの入力エリア
-          メールアドレス・パスワード
-          - ログインボタンを押した時にフォームの内容を送信し、ログイン処理を動かす
+          # 入力フォーム
+          - ひとまとまりの入力エリア(メールアドレス・パスワード)
+          - ログインボタンを押した時にフォームの内容を送信し、`handleLogin` を呼び出し、ログイン処理を実行。
+
+          # htmlFor と id を メールアドレスに追加することで、label と input を `email` という名前で紐づけることができる
+          「メールアドレス」という文字をクリック
+          ↓
+          メールアドレス入力欄にカーソルが入る
         */}
         <Card className="mt-8">
           <form
             onSubmit={handleLogin}
             className="space-y-5"
           >
+            {/* # メールアドレス入力欄 */}
             <div className="space-y-2">
               <Label htmlFor="email">
                 メールアドレス
               </Label>
 
-              {/* 入力必須項目 */}
+              {/*
+                # required : 入力必須項目
+                # ブラウザー標準の入力検証。
+                # requiredによる未入力、type="email"による形式の不備がある場合は、
+                通常のフォーム送信を止め、ブラウザーが入力案内を表示する。
+                - この検証自体はerrorMessageを設定しない。
+              */}
               <Input
                 id="email"
                 name="email"
@@ -258,22 +430,26 @@ export default function LoginPage() {
               />
             </div>
 
+
+            {/* # パスワード入力欄 */}
             <div className="space-y-2">
               <Label htmlFor="password">
                 パスワード
               </Label>
 
-              {/* 入力必須項目 */}
               {/*
-                autoComplete
-                - signup
-                → new-password
-                → 新しく作るパスワード
+                # required : 入力必須項目
+                - requiredによって、未入力での通常のフォーム送信を止める。
 
-                - login
-                → current-password
-                → 既に登録済みのパスワード
+                # 入力案内はブラウザーが表示し、errorMessageとは別に扱う。
+
+                # autoComplete : 入力欄の用途、自動入力可能
+                - signup(新規登録) の場合
+                new-password : 新しく作るパスワード
+                - login(ログイン) の場合
+                current-password : 既に登録済みのパスワード
               */}
+
               <Input
                 id="password"
                 name="password"
@@ -287,8 +463,10 @@ export default function LoginPage() {
             </div>
 
             {/*
-              エラー表示
-              - error を受け取った場合だけ {errorMessage} を表示
+              # アプリの処理で設定したエラー表示(session確認失敗・認証、登録処理の失敗・例外 etc)
+              # required などのブラウザー標準の入力案内とは別に扱う。
+              # error を受け取った場合だけ {errorMessage} を表示
+              - errorMessage が空文字の場合、表示しない。
             */}
             {errorMessage && (
               <ErrorMessage>
@@ -296,11 +474,12 @@ export default function LoginPage() {
               </ErrorMessage>
             )}
 
-            {/* ログインボタン */}
+            {/* # ログインボタン */}
             {/*
-              disabled={isLoading}
-              - isLoadingがtrueの時disabledを有効にする(二重送信防止)
-              type="submit"
+              # disabled={isLoading}
+              - 送信中はボタンを無効化する
+              - isLoading が true の時、disabled を有効にする(二重送信防止)
+              # type="submit"
               - フォーム送信
             */}
             <Button
@@ -313,9 +492,11 @@ export default function LoginPage() {
           </form>
         </Card>
 
-        {/* 新規登録ページ(/signup)への遷移リンク */}
-        {/* 未登録の人がログイン画面から新規登録ページへ移動できるように */}
-        {/* 「新規登録はこちら」は文章の一部なので、通常の Link を使用する */}
+        {/*
+          # 新規登録ページ(/signup)への遷移リンク
+          - 未登録の人がログインページから新規登録ページへ移動できるように
+          - 「新規登録はこちら」は文章の一部なので、通常の Link を使用する
+        */}
         <p className="mt-6 text-center text-sm text-muted">
           アカウントをお持ちでない方は{" "}
           <Link
@@ -326,8 +507,10 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        {/* トップページ(/)への遷移リンク */}
-        {/* 「トップページへ戻る」は単独で配置するページ移動のため、LinkButton を使用する */}
+        {/*
+          # トップページ(/)への遷移リンク
+          - 「トップページへ戻る」は単独で配置するページ移動のため、LinkButton を使用する
+        */}
         <div className="mt-3 text-center">
           <LinkButton
             href="/"
@@ -338,6 +521,7 @@ export default function LoginPage() {
         </div>
       </main>
 
+      {/* # 共通のページフッター */}
       <SiteFooter />
     </div>
   );
