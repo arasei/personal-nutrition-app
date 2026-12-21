@@ -1,28 +1,46 @@
 /* web/app/globals.css */
 
 /*
-  全体の概要
+  【全体の概要】
   - アプリ全体に共通する背景色・文字色・フォント・Tailwind のデザイントークンを定義するファイル
   - 全ての画面に本当に共通するもの を書く場所
   - 色の名前と実際の色を管理する場所
   - layout.tsx(アプリ全体を包む箱) に対して その箱全体に適用する内装ルール
  */
 
-/*
-  ポイント
 
-  globals.css
-  ↓
-  色・フォントなど、本当に全体共通
+/* 【役割】 */
+/*
+  # 入口
+  - `RootLayout` から読み込むCSS。
+  - `Tailwind` を import し、`:root` に 背景・文字・枠線・主色・状態色の変数を置く。
+
+  # 処理
+  - `@theme inline` で変数 を Tailwindの色 と フォント に対応付け、`body` に背景、文字色、フォントを適用する。
+  - 現在は固定の配色 を定義する。
+
+  # 関連・変更の影響
+  - `bg-background`・`text-muted`・`border-border` などのクラスに対応する。
+  - 色変更時には、独自の色定数を持つ `RadarChart.tsx` と SVG も確認する。
+  - フォント変数の定義元は `app/layout.tsx`。
+*/
+
+
+
+
+
+/* 【ポイント】 */
+/*
+  # globals.css : 色・フォントなど、本当に全体共通
+  使用用途例
   - 基本フォント
   - 基本背景
   - 基本文字色
   など
 
 
-  各page.tsx
-  ↓
-  幅・余白・レイアウト
+  # 各page.tsx : 幅・余白・レイアウト
+  使用用途例
   - ページ幅
   - カードの余白
   - ボタンサイズ
@@ -32,27 +50,27 @@
 
 
 
-/* テキスト表示のクラス使用ルール
-  - text-foreground
-  基本文字色
-  見出し・重要な文字
+/* 【テキスト表示のクラス使用ルール】 */
+/*
+  # text-foreground
+  - 基本文字色
+  - 見出し・重要な文字
 
-  - text-muted
-  補足文字色
-  説明文・補足文・小見出し・注釈
+  # text-muted
+  - 補足文字色
+  - 説明文・補足文・小見出し・注釈
 
-  - text-primary
-  エメラルド
-  ページ移動リンク
+  # text-primary
+  - エメラルド
+  - ページ移動リンク
 
-  - hover:text-primary-hover
-  濃いエメラルド
-  リンクのhover
+  # hover:text-primary-hover
+  - 濃いエメラルド
+  - リンクのhover
 */
 
+/* 【このファイル内の流れ】 */
 /*
-  このファイル内の流れ
-
   layout.tsx
   │
   ├─ Geistを登録
@@ -71,19 +89,19 @@
 */
 
 
-/* Tailwind CSS を読み込む */
+/* # Tailwind CSS を読み込む */
 @import "tailwindcss";
 
 
 /*
-  :root {...}
+  # :root {...}
   - アプリ全体で使う基本色を変数として登録
   同じ値を何度も書かずに済むため
 
-  `--background`
+  # `--background`
   - 背景色につけた名前
 
-  `--foreground`
+  # `--foreground`
   - 文字色につけた名前
 */
 :root {
@@ -122,7 +140,7 @@
 }
 
 /*
-  @theme inline {...}
+  # @theme inline {...}
   - Tailwind CSS 側へ、
   `このアプリでは、
   background色
@@ -161,7 +179,7 @@
 
 
 /*
-  font-Family: ...;
+  # font-Family: ...;
   - 今回のアプリの標準のフォント設定を定義
   - 適用する優先順位の順番を設定している
   第1候補

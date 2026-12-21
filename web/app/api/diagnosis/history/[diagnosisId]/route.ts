@@ -1,48 +1,69 @@
 // web/app/api/diagnosis/history/[diagnosisId]/route.ts
 
-// 全体の概要
-// - 指定した診断IDの履歴詳細を取得するAPI
-// - 履歴詳細ページ(web/app/history/[diagnosisId]/page.tsx)から送られてきた Authorizationヘッダー の token からログイン中ユーザーを確認し、
+
+
+// 【全体の概要】
+
+// # 指定した診断IDの履歴詳細を取得するAPI
+
+// # 履歴詳細ページ(web/app/history/[diagnosisId]/page.tsx)から送られてきた Authorizationヘッダー の token からログイン中ユーザーを確認し、
 // その本人の診断である場合だけ、本人の診断詳細だけを取得し、栄養スコア一覧・上位3件・下位3件・前回診断との差分をJSONで返すAPI
 
 
 
 
 
-// 役割
-// - 認証・本人確認・DB取得・データ整形
+// 【役割】
+
+// # 認証・本人確認・DB取得・データ整形
 
 
 
 
 
 
-// ポイント
+// 【ポイント】
 
-// - 今回の診断を取得
-// URLの [diagnosisId] を使って、対象の診断を取得する
+// # リクエスト先 : GET /api/diagnosis/history/[diagnosisId]
 
-// - その診断の栄養スコア一覧とその栄養素の名前を取得
-// 関連する DiagnosisNutrientScore を一緒に取得
+// # 履歴機能は通常ユーザー限定。
 
-// - 同じユーザーの前回診断を取得
-// 今回より前の日付で最も新しい診断を探す
+// # 認証後、通常ユーザーと確認できない場合は403を返す。
 
-// - 前回の栄養スコアと比較して差分を作る
-// 初回診断の場合は「前回データなし」として扱う
+// # ユーザー種別の判定は、DB検索より前に行う。
 
-// - 履歴詳細ページに表示用にデータを整形
-// 差分表示用に hasPrevious と diffLabel を追加し、
-// 「+10 改善 / -5 低下 / 0 変化なし / 前回データなし」を返せるようにする。
+// # 通常ユーザーでも、取得対象は本人の完了済み診断に限定する。
 
-// - Diagnosis から scores を取る(scores は Diagnosis から見た relation 名)
-// - scores の中の nutrient も取る(nutrient は DiagnosisNutrientScore から見た relation 名)
-// - 画面用に nutrientScores を作る(表示は nutrient.name,比較は nutrientId)
-// - topNutrients を作る
-// - lowNutrients を作る
-// - previousDiagnosis と比べて differences を作る(findFirst + orderBy desc で「前回診断」)
-// - diffで前回スコアがあるとき差分計算する。
-// - diffLabel に差分の内容ごとに表示する文言を表示
+// # 今回の診断を取得
+// - URLの [diagnosisId] を使って、対象の診断を取得する
+
+// # その診断の栄養スコア一覧とその栄養素の名前を取得
+// - 関連する DiagnosisNutrientScore を一緒に取得
+
+// # 同じユーザーの前回診断を取得
+// - 今回より前の日付で最も新しい診断を探す
+
+// # 前回の栄養スコアと比較して差分を作る
+// - 初回診断の場合は「前回データなし」として扱う
+
+// # 履歴詳細ページに表示用にデータを整形
+// - 差分表示用に hasPrevious と diffLabel を追加し、「+10 改善 / -5 低下 / 0 変化なし / 前回データなし」を返せるようにする。
+
+// # Diagnosis から scores を取る(scores は Diagnosis から見た relation 名)
+
+// # scores の中の nutrient も取る(nutrient は DiagnosisNutrientScore から見た relation 名)
+
+// # 画面用に nutrientScores を作る(表示は nutrient.name,比較は nutrientId)
+
+// # topNutrients を作る
+
+// # lowNutrients を作る
+
+// # previousDiagnosis と比べて differences を作る(findFirst + orderBy desc で「前回診断」)
+
+// # diffで前回スコアがあるとき差分計算する。
+
+// # diffLabel に差分の内容ごとに表示する文言を表示
 
 
 
@@ -50,7 +71,7 @@
 
 
 
-// - このファイル内の流れ
+// 【このファイル内の流れ】
 
 // 履歴一覧ページを開く
 // ↓
@@ -119,7 +140,7 @@
 
 
 
-// 全体の流れ
+// 【全体の流れ】
 
 // 履歴一覧ページを開く
 //   ↓
@@ -130,7 +151,7 @@
 //   ↓
 // access_tokenを取り出す
 //   ↓
-// GET /api/diagnosis/history/route.ts
+// GET /api/diagnosis/history
 // `/history/page.tsx` が token を `/api/diagnosis/history` へ リクエストを送る
 //   ↓
 // `web/app/api/diagnosis/history/route.ts`
@@ -165,7 +186,7 @@
 //   ↓
 // access_tokenを取り出す
 //   ↓
-// GET /api/diagnosis/history/${diagnosisId}/route.ts
+// GET /api/diagnosis/history/${diagnosisId}
 // `web/app/history/[diagnosisId]/page.tsx` が token を `web/app/api/diagnosis/history/[diagnosisId]/route.ts` へ リクエストを送る
 //   ↓
 // `web/app/api/diagnosis/history/[diagnosisId]/route.ts`
@@ -218,16 +239,16 @@
 
 
 
-// NextResponseはAPIの返り値を作るため(JSONを返す時)
+// # NextResponseはAPIの返り値を作るため(JSONを返す時)
 import { NextResponse } from "next/server";
-// prismaはDB操作のため
+// # prismaはDB操作のため
 import { prisma } from "@/lib/prisma";
 import type { GetDiagnosisHistoryDetailResponse } from "@/types/diagnosisApi";
 import { getAuthenticatedUser } from "@/lib/auth/getAuthenticatedUser";
-// 差分計算用の共通関数
+// # 差分計算用の共通関数
 import { buildScoreDifference } from "@/lib/diagnosis/buildScoreDifference";
 
-// GETリクエストが来た時に実行する関数
+// # GETリクエストが来た時に実行する関数
 // - `/api/diagnosis/history/[diagnosisId]` にアクセスされたときに、
 // params.diagnosisId が URL の [diagnosisId] に入っている diagnosisId(診断ID) の値を元に履歴詳細を取得し返す
 export async function GET(
@@ -237,10 +258,11 @@ export async function GET(
   try {
     // --------------------------------------認証チェック---------------------------------------------
 
-    // 共通の認証処理を呼び出し、実行
+    // # 共通の認証処理で、token を検証したユーザーを取得する
     const authResult = await getAuthenticatedUser(request);
 
-    // ログインしていない・token が不正・token が期限切れ の場合の処理
+    // # ログインしていない・token が不正・token が期限切れ の場合の処理
+    // - 認証できない場合は、履歴詳細を取得しない
     if (authResult.error) {
       const responseBody: GetDiagnosisHistoryDetailResponse = {
         success: false,
@@ -250,15 +272,35 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 401 });
     }
 
-    // ここまで来た場合、ログイン中ユーザーであることが確定する
-    // 以降、 user.id を使用可能
+    // # 認証済みユーザー
+    // - ここまで来た場合、ログイン中ユーザーであることが確定する
+    // - 以降、 user.id を使用可能
+    // - この時点では、通常ユーザー or ゲスト の判定はしていない
     const user = authResult.user;
-    // -------------------------------------------------------------------------------------------
 
-    // URL の [diagnosisId] にある diagnosisId(診断ID) を取得・確認
+
+    // ----------------------------------通常ユーザー or ゲスト・ユーザー種別不明 の判定-------------------------------------------
+
+
+    // # 履歴詳細は、通常ユーザーと確認できた場合だけ許可する
+    // - ゲスト または ユーザー種別が不明な場合は、DB検索前に拒否する
+    // # 本人の診断ID を指定していても、ゲストには履歴詳細データを返さない
+    if (user.is_anonymous !== false) {
+      const responseBody: GetDiagnosisHistoryDetailResponse = {
+        success: false,
+        message: "診断履歴は通常アカウントでログインすると利用できます。",
+      };
+
+      return NextResponse.json(responseBody, { status: 403 });
+    }
+
+
+    // ----------------------------------URL の diagnosisId([diagnosisId]) チェック-------------------------------------------
+
+    // # URL の [diagnosisId] にある diagnosisId(診断ID) を取得・確認
     const { diagnosisId } = await params;
 
-    // [diagnosisId] に diagnosisId(診断ID) 無い場合
+    // # [diagnosisId] に diagnosisId(診断ID) 無い場合
     if (!diagnosisId) {
       const responseBody: GetDiagnosisHistoryDetailResponse = {
         success: false,
@@ -269,9 +311,9 @@ export async function GET(
     }
 
     // ----------------------------------認可チェック-------------------------------------------
-    // 本人の診断だけ1件取得
+    // # 本人の診断だけ1件取得
     // - DBから今回の診断ID(diagnosisId: diagnosisId)を ログイン中ユーザー本人の診断(userId: user.id)に絞り、
-    // 完了済み(status: "COMPLETED")の診断の中から1件取得
+    // # 完了済み(status: "COMPLETED")の診断の中から1件取得
     // - URL の ID が正しくても、ログイン中ユーザー本人の診断でなければ取得できない状態
     const currentDiagnosis = await prisma.diagnosis.findFirst({
       where: {
@@ -297,7 +339,7 @@ export async function GET(
     // -------------------------------------------------------------------------------------------
 
 
-    // 保存済みスコアが無い場合のエラー処理
+    // # 保存済みスコアが無い場合のエラー処理
     // - 本来は診断完了時にscoresにスコアが保存される想定
     // - このエラーの場合、保存処理の不具合の可能性がある(完了済み診断なのにスコアが存在しない場合)
     if (currentDiagnosis.scores.length === 0) {
@@ -309,7 +351,7 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 404 });
     }
 
-    // 前回診断の取得
+    // # 前回診断の取得
     // - 前回の診断(今回より前の診断だけ)をDBから 「userId: user.id」 で完了済みの本人の診断の中で1番新しい診断に絞り取得
     const previousDiagnosis = await prisma.diagnosis.findFirst({
       where: {
@@ -327,7 +369,7 @@ export async function GET(
       orderBy: { createdAt: "desc" },
     });
 
-    // 栄養素スコアデータを画面表示用に整形
+    // # 栄養素スコアデータを画面表示用に整形
     // - 今回の栄養スコアを使いやすい形(配列)に整えて、栄養スコア一覧を作成
     // - .sort((a, b) => b.score - a.score);で score が高い順に並び替えている
     const nutrientScores = currentDiagnosis.scores
@@ -338,32 +380,32 @@ export async function GET(
       }))
       .sort((a, b) => b.score - a.score);
 
-    // スコアが高い順の上位3件(満たせている栄養素トップ3)
+    // # スコアが高い順の上位3件(満たせている栄養素トップ3)
     // - `const nutrientScores = ... ` で score が高い順に並べた状態の配列を元に slice(0, 3) で 先頭3件を指定している(満たせている傾向が高い順の栄養素トップ3)
     const topNutrients = nutrientScores.slice(0, 3);
 
-    // スコアが低い順の上位3件(不足傾向が高い順の栄養素トップ3)
+    // # スコアが低い順の上位3件(不足傾向が高い順の栄養素トップ3)
     // - `.sort((a, b) => a.score - b.score)` で score が低い順に並べ替えた状態の配列を元に slice(0, 3) で 先頭3件を指定している(不足傾向が高い順の栄養素トップ3)
     // - `const nutrientScores = ...` で score が高い順に並べ替えた状態(配列)も表示したいので残して元の配列 [...nutrientScores] としてコピーして使用している
     const lowNutrients = [...nutrientScores]
       .sort((a, b) => a.score - b.score)
       .slice(0, 3);
 
-    // 今回の各栄養素スコアについて前回との差分データ作成
+    // # 今回の各栄養素スコアについて前回との差分データ作成
     // - 差分計算する対象を今回診断と同じ栄養素ID(nutrientId)として一致するかどうかで判断して探す
     // - current: 今回の各栄養素スコア1件
     const differences = nutrientScores.map((current) => {
-      // 前回診断から同じ栄養素ID のスコアを探す
+      // # 前回診断から同じ栄養素ID のスコアを探す
       const previous = previousDiagnosis?.scores.find(
         (item) => item.nutrientId === current.nutrientId
       );
 
-      // 前回スコアを取得
+      // # 前回スコアを取得
       // - 前回スコアがあれば、`previousScore` に前回スコアが入る
       // - 前回スコアが無ければ `undefined` を受け取る
       const previousScore = previous?.score;
 
-      // 差分計算のために、`web/lib/diagnosis/buildScoreDifference.ts`(差分計算の共通関数) に必要な値を渡し、計算結果を受け取る
+      // # 差分計算のために、`web/lib/diagnosis/buildScoreDifference.ts`(差分計算の共通関数) に必要な値を渡し、計算結果を受け取る
       // - `web/lib/diagnosis/buildScoreDifference.ts`(差分計算の共通関数) に差分計算(今回スコア - 前回スコア = 差分) に必要な値(diff,hasPrevious,diffLabel,)を渡し、計算し、
       // 返ってきた差分情報を元に diff・hasPrevious・diffLabel を作成し、フロントに渡し、表示する。
       const {
@@ -372,9 +414,8 @@ export async function GET(
         diffLabel,
       } = buildScoreDifference(current.score, previousScore);
 
-      // フロント側(`web/app/history/[diagnosisId]/page.tsx`)に返す用に差分表示用データを作成
-      // - APIレスポンス上では、previous は 「number | null」 と指定していることで、
-      // 前回データがな場合、"undefined" ではなく "null" として返すことで対応している。。
+      // # フロント側(`web/app/history/[diagnosisId]/page.tsx`)に返す用に差分表示用データを作成
+      // - APIレスポンス上では、previous は 「number | null」 と指定していることで、前回データがな場合、"undefined" ではなく "null" として返すことで対応している。。
       return {
         nutrient: current.nutrient,
         nutrientId: current.nutrientId,
@@ -396,7 +437,7 @@ export async function GET(
       differences,
     };
 
-    // JSONで返す
+    // # JSONで返す
     return NextResponse.json(responseBody, { status: 200 });
   } catch (error) {
     console.error("履歴詳細取得エラー", error);

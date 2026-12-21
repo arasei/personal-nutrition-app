@@ -1,35 +1,39 @@
 // web/app/api/diagnosis/answers/route.ts
 
 
-// 全体の概要
-// - 作成済み diagnosis に1問分の回答を保存するAPI
-// 診断開始API(`web/app/api/diagnosis/start`)で作成済みのdiagnosisのID(diagnosisId)をクライアントから受け取り、
+// 【全体の概要】
+// # 作成済み 診断(diagnosis) に1問分の回答を保存するAPI
+// # 診断開始API(`web/app/api/diagnosis/start`)で作成済みの diagnosisのID(diagnosisId) をクライアントから受け取り、
 // ログイン中ユーザー本人の診断であることを確認したうえで回答を保存し、
 // 最後の質問の場合、スコア計算し保存・診断完了・結果ページURLを返却を行うAPI
 
 
-// 役割
-// - ユーザーが質問1問回答する度に呼ばれるAPI
-// - ログインしているか
-// - その診断は本人のものか
-// - 完了済み診断ではないか
-// - 回答値は正しいか
-// - 今回答すべきstepか
-// - questionIdはそのstepのものか
-// - 全質問に回答済みか
-// - スコア計算できるか
+// 【役割】
+// # ユーザーが質問1問回答する度に呼ばれるAPI
+// # ログインしているか
+// # その診断は本人のものか
+// # 完了済み診断ではないか
+// # 回答値は正しいか
+// # 今回答すべきstepか
+// # questionIdはそのstepのものか
+// # 全質問に回答済みか
+// # スコア計算できるか
 
 
 
-// ポイント
-// - 新しく Diagnosis を作成しない
-// - クライアントから userId を受け取らない
-// - API Route内で redirect() しない
-// - 画面遷移は行わない
-// - 回答フォームの表示は行わない
+// 【ポイント】
+// # 新しく Diagnosis を作成しない
+// # クライアントから userId を受け取らない
+// # API Route内で redirect() しない
+// # 画面遷移は行わない
+// # 回答フォームの表示は行わない
 
-// - score計算については、栄養素ごとに回答値を集計し、その平均を 0~100点 に変換する
-// 流れ
+
+
+// 【score計算について】
+// # score計算については、栄養素ごとに回答値を集計し、その平均を 0~100点 に変換する
+
+// # score計算の流れ
 
 // 回答一覧
 // ↓
@@ -41,12 +45,12 @@
 // ↓
 // DiagnosisNutrientScoreへ保存する形へ整える
 
-// 計算結果に対するスコアの意味
+// # 計算結果に対するスコアの意味
 // - 平均回答値が 1 の場合、スコアは 100 点(不足リスクが低い傾向)
 // - 平均回答値が 2 の場合、スコアは 50 点(不足リスクが中程度の傾向)
 // - 平均回答値が 3 の場合、スコアは 0 点(不足リスクが高い傾向)
 
-// - タンパク質の例
+// # タンパク質の例
 // タンパク質には質問が2つある。
 // 質問1：回答1
 // 質問5：回答3
@@ -72,7 +76,7 @@
 
 
 
-// - このファイル内の流れ
+// 【このファイル内の流れ】
 
 // AnswerForm.tsx
 // ↓
@@ -106,7 +110,7 @@
 
 
 
-// 全体の流れ
+// 【全体の流れ】
 
 // `web/app/diagnosis/step/[step]/AnswerForm.tsx`
 // ↓
@@ -171,28 +175,28 @@ import type {
   SaveDiagnosisAnswersResponse,
 } from "@/types/diagnosisApi";
 
-// 回答1件分の型
+// # 回答1件分の型
 type AnswerItem = {
   questionId: string;
   value: number;
 };
 
-// 質問と栄養素の対応関係を表す型
+// # 質問と栄養素の対応関係を表す型
 type QuestionItem = {
   id: string;
   nutrientId: string;
 };
 
-// 栄養素の合計スコアをDB保存用の1行分のスコアデータの型
-// 0~100点 のスコアを表す型
+// # 栄養素の合計スコアをDB保存用の1行分のスコアデータの型
+// - 0~100点 のスコアを表す型
 type ScoreRow = {
   nutrientId: string;
   score: number;
 };
 
-// 質問一覧から、質問IDと栄養素IDの対応表を作成
+// # 質問一覧から 質問ID と 栄養素ID の対応表を作成
 function buildQuestionMap(questions: QuestionItem[]) {
-  // 質問IDと栄養素IDの対応表
+  // # 質問IDと栄養素IDの対応表
   const questionMap: Record<string, string> = {};
 
   for (const q of questions) {
@@ -203,38 +207,38 @@ function buildQuestionMap(questions: QuestionItem[]) {
 }
 
 
-// 栄養素ごとの回答値の合計と回答数を保持する型
+// # 栄養素ごとの回答値の合計と回答数を保持する型
 type NutrientAnswerAggregate = {
   totalAnswerValue: number;
   answerCount: number;
 };
 
-// 回答一覧を元に、質問→栄養素の対応表を使って、栄養素ごとの合計点を作る関数
+// # 回答一覧を元に、質問→栄養素の対応表を使って、栄養素ごとの合計点を作る関数
 // - scoreMap(栄養素ごとの合計点) をDB保存用の配列に変換する
 function buildScoreRows(
   answers:AnswerItem[],
   questionMap: Record<string,string>
 ): ScoreRow[] {
-  // 栄養素ごとの回答値の合計と回答数を入れる箱
+  // # 栄養素ごとの回答値の合計と回答数を入れる箱
   const aggregateMap: Record<string, NutrientAnswerAggregate> = {};
   
-  // 回答一覧(answers)を元にループして、回答(answer)に対応する質問ID(questionId)から栄養素ID(nutrientId)を取得し、栄養素ごとの合計値と回答数を集計
+  // # 回答一覧(answers)を元にループして、回答(answer)に対応する質問ID(questionId)から栄養素ID(nutrientId)を取得し、栄養素ごとの合計値と回答数を集計
   for (const answer of answers) {
     const nutrientId = questionMap[answer.questionId];
 
-    // 対応する栄養素IDがなければその回答をスキップ
+    // # 対応する栄養素IDがなければその回答をスキップ
     if (!nutrientId) {
       continue;
     }
 
-    // 栄養素ごとの合計値と回答数を集計するための箱を作成
+    // # 栄養素ごとの合計値と回答数を集計するための箱を作成
     // - aggregateMap[nutrientId] (栄養素に対応する回答・集計データ)が 存在しない(undefined)場合、初期値を 0 として設定
     const current = aggregateMap[nutrientId] ?? {
       totalAnswerValue: 0,
       answerCount: 0,
     };
 
-    // 栄養素(nutrientId) ごとの合計値と回答値を更新
+    // # 栄養素(nutrientId) ごとの合計値と回答値を更新
     // - totalAnswerValue: 回答値の合計(質問ごとに回答値を足していく)
     // - answerCount: 回答の合計(回答値が確認できた質問の数を集計)
     aggregateMap[nutrientId] = {
@@ -243,15 +247,15 @@ function buildScoreRows(
     };
   }
 
-  // - aggregateMap をDB保存(DiagnosisNutrientScoreへ保存)するために配列に変換し、
+  // # aggregateMap をDB保存(DiagnosisNutrientScoreへ保存)するために配列に変換し、
   // 栄養素ごとのスコアの平均を計算して返す
-  // - 表示順はresult/route.ts 側で並び替える。ここでは変換だけ行う。
+  // # 表示順はresult/route.ts 側で並び替える。ここでは変換だけ行う。
   return Object.entries(aggregateMap).map(([nutrientId, aggregate]) => {
 
-    // 栄養素ごとの平均値を計算
+    // # 栄養素ごとの平均値を計算
     const averageAnswerValue = aggregate.totalAnswerValue / aggregate.answerCount;
 
-    // 平均値の表示を 0~100点 に変換する
+    // # 平均値の表示を 0~100点 に変換する
     // - 平均値が 3 の場合、スコアは 0 点
     // - 平均値が 1 の場合、スコアは 100 点
     // averageAnswerValue: 平均値
@@ -259,7 +263,7 @@ function buildScoreRows(
       ((3 - averageAnswerValue) / 2) * 100
     );
 
-    // 栄養素ごとのスコアを返す
+    // # 栄養素ごとのスコアを返す
     return {
       nutrientId,
       score,
@@ -269,15 +273,15 @@ function buildScoreRows(
 
 
 
-// POSTリクエストを受け取るAPI関数
+// # POSTリクエストを受け取るAPI関数
 export async function POST(request: NextRequest) {
   try {
     // ------------------------------------------認証チェック---------------------------------------------
 
-    // 共通の認証処理を呼び出し、実行
+    // # 共通の認証処理を呼び出し、実行
     const authResult = await getAuthenticatedUser(request);
 
-    // ログインしていない・token が不正・token が期限切れ の場合の処理
+    // # ログインしていない・token が不正・token が期限切れ の場合の処理
     if (authResult.error) {
       const responseBody: SaveDiagnosisAnswersResponse = {
         success: false,
@@ -287,12 +291,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 401 });
     }
 
-    // ここまで来た場合、ログイン中ユーザーであることが確定する
-    // 以降、 user.id を使用可能
+    // # ここまで来た場合、ログイン中ユーザーであることが確定する
+    // - 以降、 user.id を使用可能
     const user = authResult.user;
     // -------------------------------------------------------------------------------------------------
 
-    // リクエストbodyをJSONとして読み取り、型をつける。取得失敗対策行っておく
+    // # リクエストbodyをJSONとして読み取り、型をつける。取得失敗対策行っておく
     // - answers/route.ts で request body としてユーザーの回答値を初めて受け取るため
     // - 以降の本人確認・ステップ確認・回答保存には この body の値 を元に行なっていく重要な値のため
     const body = (await request.json().catch(() => null)) as | SaveDiagnosisAnswersRequest | null;
@@ -307,13 +311,13 @@ export async function POST(request: NextRequest) {
     }
 
 
-    // bodyから必要な値(診断ID・質問ID・回答値・順番)を取り出す
+    // # bodyから必要な値(診断ID・質問ID・回答値・順番)を取り出す
     // - userId は body から受け取らない。
     // - Supabase token から取得した user.id を使用するため
     const { diagnosisId, questionId, value, order } = body;
 
 
-    // 送られてきた bodyの中身が正しいかチェック
+    // # 送られてきた bodyの中身が正しいかを以下の条件をチェックする
     // - 診断ID(diagnosisId) の有無
     // - 質問ID(questionId) の有無
     // - 回答値(value)が整数かどうか
@@ -337,7 +341,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ----------------------------------認可チェック-------------------------------------------
-    // 本人の診断か確認して取得(認可処理)
+    // # 本人の診断か確認して取得(認可処理)
     // - 指定された diagnosisId と ログイン中ユーザー本人の user.id の両方が一致する診断だけ取得
     // - 他人の diagnosisId を送られても取得できない状態
     // - この診断は本当にログイン中ユーザーのもの を確認
@@ -363,7 +367,7 @@ export async function POST(request: NextRequest) {
     }
     // ----------------------------------------------------------------------------------------------
 
-    // 完了済みの診断の場合は回答を再回答できない(保存させない状態)
+    // # 完了済みの診断の場合は回答を再回答できない(保存させない状態)
     if (diagnosis.status === "COMPLETED") {
       const responseBody: SaveDiagnosisAnswersResponse = {
         success: false,
@@ -373,7 +377,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // 回答するべきstep(currentStep) と 現在の回答step(order) の一致しているか確認
+    // # 回答するべきstep(currentStep) と 現在の回答step(order) の一致しているか確認
     // - 「今、この診断は Step 何番を回答する状態か？」・「送られてきた order はそれと一致しているか？」をチェック
     // - URL や request を直接書き換えて、本来の順番ではない質問に回答されることを防ぐため
     if (diagnosis.currentStep !== order) {
@@ -385,7 +389,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // 質問総数チェック
+    // # 質問総数チェック
     // - 今の order が最後の質問かどうか判断するため
     const total = await prisma.diagnosisQuestion.count();
 
@@ -398,7 +402,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // questionId と order の対応確認
+    // # questionId と order の対応確認
     // - 送られてきた questionId が、本当にその order の質問か確認
     // - step 1 の画面なのに step 2 の questionId を送る のような不正な送信を防ぐ
     const question = await prisma.diagnosisQuestion.findFirst({
@@ -420,16 +424,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // 最後の質問かどうか判定
+    // # 最後の質問かどうか判定
     const isLast = order >= total;
 
-    // 回答保存処理(transaction でまとめて行う)
-    // 最後の質問ではない場合
+    // # 回答保存処理(transaction でまとめて行う)
+
+    // # 最後の質問ではない場合、以下の処理を行う。
     // - 回答を保存
     // - currentStep を次へ進める
     if (!isLast) {
       await prisma.$transaction(async (tx) => {
-        // 回答を保存処理
+        // # 回答を保存処理
         // - 回答を保存 → upsert
         // - 初回回答 → create
         // - 再回答 → update
@@ -452,7 +457,7 @@ export async function POST(request: NextRequest) {
           },
         });
 
-        // 次のステップへ進める処理
+        // # 次のステップへ進める処理
         // - 診断の現在ステップ(currentStep)を次の質問番号に遷移するため更新
         await tx.diagnosis.update({
           where: {
@@ -472,8 +477,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 200 });
     }
 
-    // 回答保存処理(transaction でまとめて行う)
-    // 最後の質問の場合
+    // # 回答保存処理(transaction でまとめて行う)
+
+    // # 最後の質問の場合、以下の処理を行う
     // - 最後の回答保存
     // - 全回答取得
     // - スコア計算
@@ -481,7 +487,7 @@ export async function POST(request: NextRequest) {
     // - 新しいスコア保存
     // - Diagnosis を COMPLETED に更新
     const resultPageHref = await prisma.$transaction(async (tx) => {
-      // 最後の回答を保存
+      // # 最後の回答を保存
       await tx.diagnosisAnswer.upsert({
         where: {
           diagnosisId_questionId: {
@@ -501,7 +507,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 今回の診断(diagnosisId)に紐づく全回答を取得
+      // # 今回の診断(diagnosisId)に紐づく全回答を取得
       const answers = await tx.diagnosisAnswer.findMany({
         where: {
           diagnosisId,
@@ -512,14 +518,14 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 全質問数に対して同じ回答数があるかチェック
+      // # 全質問数に対して同じ回答数があるかチェック
       // - 未回答がある場合、診断を完了させない
       // - 全質問数に対して回答数が多すぎる、少なすぎる状態を防ぐため
       if (answers.length !== total) {
         throw new Error("NOT_ALL_QUESTIONS_ANSWERED");
       }
 
-      // 質問ID(diagnosisQuestionId) と 栄養素ID(nutrientId) を取得
+      // # 質問ID(diagnosisQuestionId) と 栄養素ID(nutrientId) を取得
       const questions = await tx.diagnosisQuestion.findMany({
         select: {
           id: true,
@@ -527,17 +533,17 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 質問ID → 栄養素ID の対応表を作成する関数
+      // # 質問ID → 栄養素ID の対応表を作成する関数
       const questionMap = buildQuestionMap(questions);
-      // 回答一覧(answers) と 質問ID → 栄養素ID(questionMap) の対応表から、栄養素ごとの 0~100点 の充足傾向スコアを作成する関数
+      // # 回答一覧(answers) と 質問ID → 栄養素ID(questionMap) の対応表から、栄養素ごとの 0~100点 の充足傾向スコアを作成する関数
       const scoreRows = buildScoreRows(answers, questionMap);
 
-      // 回答値の有無・回答値を保存用に変換出来ているかチェック
+      // # 回答値の有無・回答値を保存用に変換出来ているかチェック
       if (scoreRows.length === 0) {
         throw new Error("FAILED_TO_CALCULATE_SCORE");
       }
 
-      // 同じ診断IDの古いスコアを削除
+      // # 同じ診断IDの古いスコアを削除
       // - 再計算したスコアと2重登録にならないようするため
       await tx.diagnosisNutrientScore.deleteMany({
         where: {
@@ -545,7 +551,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 今回の診断の新しい栄養素スコアをまとめて保存
+      // # 今回の診断の新しい栄養素スコアをまとめて保存
       await tx.diagnosisNutrientScore.createMany({
         data: scoreRows.map((row) => ({
           diagnosisId,
@@ -554,7 +560,7 @@ export async function POST(request: NextRequest) {
         })),
       });
 
-      // 診断を完了状態("COMPLETED")に更新
+      // # 診断を完了状態("COMPLETED")に更新
       // - この後、結果ページや履歴ページで表示対象になる
       await tx.diagnosis.update({
         where: {
@@ -579,7 +585,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("failed to save diagnosis answer:", error);
 
-    // 全質問数に対して同じ回答数が無い場合のエラー処理
+    // # 全質問数に対して同じ回答数が無い場合のエラー処理
     if (error instanceof Error) {
       if (error.message === "NOT_ALL_QUESTIONS_ANSWERED") {
         const responseBody: SaveDiagnosisAnswersResponse = {
@@ -601,7 +607,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 回答保存処理内で1つでも失敗している場合のエラー処理
+    // # 回答保存処理内で1つでも失敗している場合のエラー処理
     // - transaction で行なっているため
     const responseBody: SaveDiagnosisAnswersResponse = {
       success: false,

@@ -1,16 +1,16 @@
 // web/app/api/diagnosis/step/route.ts
 
-// 全体の概要
-// - 診断ステップ画面(`web/app/diagnosis/step/[step]/page.tsx`)から呼ばれて、現在のURL の step に対応する質問データを返すAPI
-// - サーバー側で本人確認してDBから質問を取得
+// 【全体の概要】
+// # 診断ステップ画面(`web/app/diagnosis/step/[step]/page.tsx`)から呼ばれて、現在のURL の step に対応する質問データを返すAPI
+// # サーバー側で本人確認してDBから質問を取得
 
 
 
 
 
-// ポイント
-// - diagnosis.currentStep: DB に保存されている、現在、ユーザーが回答するべきステップ
-// - stepNum: URL から取得した、画面に表示しようとしているステップ番号
+// 【ポイント】
+// # diagnosis.currentStep: DB に保存されている、現在、ユーザーが回答するべきステップ
+// # stepNum: URL から取得した、画面に表示しようとしているステップ番号
 
 // 例. 
 // if (diagnosis.currentStep !== stepNum) {...} は以下を比較する。
@@ -24,7 +24,7 @@
 
 
 
-// このファイル内の流れ
+// 【このファイル内の流れ】
 
 // `web/app/diagnosis/step/[step]/page.tsx`
 // ↓
@@ -51,7 +51,7 @@
 
 
 
-// 全体の流れ
+// 【全体の流れ】
 
 // `web/app/diagnosis/step/[step]/page.tsx` を開く
 //   ↓
@@ -110,7 +110,7 @@ import { prisma } from "@/lib/prisma";
 import type { DiagnosisStepResponse } from "@/types/diagnosisApi";
 import { getAuthenticatedUser } from "@/lib/auth/getAuthenticatedUser";
 
-// 診断ステップ画面で表示する「現在の質問」を取得するAPI
+// # 診断ステップ画面で表示する「現在の質問」を取得するAPI
 // - GET /api/diagnosis/step?diagnosisId=xxx&step=1
 export async function GET(
   request: NextRequest
@@ -118,10 +118,10 @@ export async function GET(
   try {
     // ----------------------------------認証チェック-------------------------------------------
 
-    // 共通の認証処理を呼び出し、実行
+    // # 共通の認証処理を呼び出し、実行
     const authResult = await getAuthenticatedUser(request);
 
-    // ログインしていない・token が不正・token が期限切れ の場合の処理
+    // # ログインしていない・token が不正・token が期限切れ の場合の処理
     if (authResult.error) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -131,16 +131,16 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 401 });
     }
     
-    // ここまで来た場合、ログイン中ユーザーであることが確定する
-    // 以降、 user.id を使用可能
+    // # ここまで来た場合、ログイン中ユーザーであることが確定する
+    // - 以降、 user.id を使用可能
     const user = authResult.user;
     // ----------------------------------------------------------------------------------------------
 
-    // URL から diagnosisId と step を取得(クエリパラメータ取得)
+    // # URL から diagnosisId と step を取得(クエリパラメータ取得)
     const diagnosisId = request.nextUrl.searchParams.get("diagnosisId");
     const step = request.nextUrl.searchParams.get("step");
 
-    // diagnosisId がない場合
+    // # diagnosisId がない場合
     if (!diagnosisId) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -150,7 +150,7 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // step が URL についてない場合
+    // # step が URL についてない場合
     if (!step) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -160,11 +160,11 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // step を数値に変換
+    // # step を数値に変換
     // - URL から取得した step は文字列。数値にする必要がある。
     const stepNum = Number(step);
 
-    // step が番号として正しいかチェック
+    // # step が番号として正しいかチェック
     if (
       !Number.isFinite(stepNum) ||
       !Number.isInteger(stepNum) ||
@@ -180,7 +180,7 @@ export async function GET(
 
     // ----------------------------------認可チェック-------------------------------------------
 
-    // diagnosisId と user.id でログイン中ユーザー本人の診断か確認
+    // # diagnosisId と user.id でログイン中ユーザー本人の診断か確認
     // - 「この診断IDは存在するか」と「ログイン中ユーザー本人の診断か」
     const diagnosis = await prisma.diagnosis.findFirst({
       where: {
@@ -194,7 +194,7 @@ export async function GET(
       },
     });
 
-    // 診断がない or 本人の診断ではない場合
+    // # 診断がない or 本人の診断ではない場合
     if (!diagnosis) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -205,7 +205,7 @@ export async function GET(
     }
     // ----------------------------------------------------------------------------------------------
 
-    // 完了済み診断なら step を表示しない
+    // # 完了済み診断なら step を表示しない
     // - 完了済み診断の質問ページを開く動きを防ぎ、完了済み診断の再回答・回答の変更を防ぐため
     if (diagnosis.status === "COMPLETED") {
       const responseBody: DiagnosisStepResponse = {
@@ -216,7 +216,7 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // currentStep と stepNum が違う場合は表示しない
+    // # currentStep と stepNum が違う場合は表示しない
     // - diagnosis.currentStep: DB に保存されている、現在、ユーザーが回答するべきステップ番号
     // - stepNum: URL で指定された表示したいステップ番号
     // - URL を直接触り、先の質問を表示することを防ぐため
@@ -229,10 +229,10 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 400 });
     }
 
-    // 全質問数 total を取得
+    // # 全質問数 total を取得
     const total = await prisma.diagnosisQuestion.count();
 
-    // 質問が1件も登録されていない場合
+    // # 質問が1件も登録されていない場合
     if (total === 0) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -242,7 +242,7 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 404 });
     }
 
-    // step が 全質問数(total) を超えてないか確認
+    // # step が 全質問数(total) を超えてないか確認
     if (stepNum > total) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -252,7 +252,7 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 404 });
     }
 
-    // order = stepNum に対応する質問を取得
+    // # order = stepNum に対応する質問を取得
     const question = await prisma.diagnosisQuestion.findFirst({
       where: {
         order: stepNum,
@@ -264,7 +264,7 @@ export async function GET(
       },
     });
 
-    // step に対応する質問が見つからなかった場合
+    // # step に対応する質問が見つからなかった場合
     if (!question) {
       const responseBody: DiagnosisStepResponse = {
         success: false,
@@ -274,7 +274,7 @@ export async function GET(
       return NextResponse.json(responseBody, { status: 404 });
     }
 
-    // 成功レスポンス
+    // # 成功レスポンス
     // - question / total / isLast をフロントに返す(質問データ)
     // - isLast: stepNum === total, 最後の質問かどうか
     const responseBody: DiagnosisStepResponse = {
