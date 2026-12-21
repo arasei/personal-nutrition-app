@@ -2,46 +2,58 @@
 
 
 
-// 全体の概要
-// - ログイン中ユーザーのtokenを確認し、本人の完了済み診断履歴だけを新しい順に取得し、
+// 【全体の概要】
+
+// # 診断履歴一覧を取得するAPI
+
+// # ログイン中ユーザーのtokenを確認し、本人の完了済み診断履歴だけを新しい順に取得し、
 // 履歴一覧のそれぞれの診断カードに、各診断のスコア(scores)を不足傾向が高い順(score昇順 "asc" score が低い)に並べ、不足度が高い上位3栄養素と日付を返すAPI
 
 
 
-// ポイント
+// 【ポイント】
 
-// - 履歴機能は通常ユーザー限定。
-// - 認証後、通常ユーザーと確認できない場合は403を返す。
-// - ユーザー種別の判定は、DB検索より前に行う。
-// - 通常ユーザーでも、取得対象は本人の完了済み診断に限定する。
+// # リクエスト先 : GET /api/diagnosis/history
 
-// - lowNutrients = 不足傾向が高い順の上位3栄養素
-// - scores: 各診断の栄養素スコア
+// # 履歴機能は通常ユーザー限定。
+
+// # 認証後、通常ユーザーと確認できない場合は403を返す。
+
+// # ユーザー種別の判定は、DB検索より前に行う。
+
+// # 通常ユーザーでも、取得対象は本人の完了済み診断に限定する。
+
+// # lowNutrients = 不足傾向が高い順の上位3栄養素
+
+// # scores: 各診断の栄養素スコア
 // scores: {
 //           orderBy: { score: "asc" }, // score が低い順 = 不足傾向が高い
 //           include: { nutrient: true },
 //         },
 
-// - 日付のデータの扱い方
-// - APIで日付を返すとき
+
+
+// 【日付のデータの扱い方】
+
+// # APIで日付を返すとき
 // データとして使いやすい文字列の状態に変換して返す
 //   ↓
 // toISOString()
 
-// - 画面に日付を表示するとき
+// # 画面に日付を表示するとき
 //   ↓
 // toLocaleDateString()
 
 
 
 
-// - このファイル内の流れ
+// 【このファイル内の流れ】
 
 // 履歴一覧をページを開く
 // ↓
 // `web/app/history/page.tsx`
 // ↓
-// GET /api/diagnosis/history/route.ts
+// GET /api/diagnosis/history
 // ↓
 // `web/app/api/diagnosis/history/route.ts`
 // ↓
@@ -71,7 +83,7 @@
 
 
 
-// 全体の流れ
+// 【全体の流れ】
 
 // 履歴一覧ページを開く
 //   ↓
@@ -82,7 +94,7 @@
 //   ↓
 // access_tokenを取り出す
 //   ↓
-// GET /api/diagnosis/history/route.ts
+// GET /api/diagnosis/history
 // /history/page.tsx が token を /api/diagnosis/history へ リクエストを送る
 //   ↓
 // `web/app/api/diagnosis/history/route.ts`
@@ -117,7 +129,7 @@
 //   ↓
 // access_tokenを取り出す
 //   ↓
-// GET /api/diagnosis/history/${diagnosisId}/route.ts
+// GET /api/diagnosis/history/${diagnosisId}
 // `web/app/history/[diagnosisId]/page.tsx` が token を `web/app/api/diagnosis/history/[diagnosisId]/route.ts` へ リクエストを送る
 //   ↓
 // `web/app/api/diagnosis/history/[diagnosisId]/route.ts`
@@ -183,10 +195,10 @@ export async function GET(request: Request) {
   try {
     // ----------------------------------認証チェック-----------------------------------------------
 
-    // 共通の認証処理で、token を検証したユーザーを取得する
+    // # 共通の認証処理で、token を検証したユーザーを取得する
     const authResult = await getAuthenticatedUser(request);
 
-    // ログインしていない・token が不正・token が期限切れ の場合の処理
+    // # ログインしていない・token が不正・token が期限切れ の場合の処理
     // - 認証できない場合は、履歴を取得しない
     if (authResult.error) {
       const responseBody: GetDiagnosisHistoryResponse = {
@@ -197,7 +209,7 @@ export async function GET(request: Request) {
       return NextResponse.json(responseBody, { status: 401 });
     }
 
-    // 認証済みユーザー
+    // # 認証済みユーザー
     // - ここまで来た場合、ログイン中ユーザーであることが確定する
     // - 以降、 user.id を使用可能
     // - この時点では、通常ユーザー or ゲスト の判定はしていない
@@ -206,7 +218,7 @@ export async function GET(request: Request) {
 
     // ----------------------------------通常ユーザー or ゲスト・ユーザー種別不明 の判定-------------------------------------------
 
-    // 履歴一覧は、通常ユーザーと確認できた場合だけ許可する
+    // # 履歴一覧は、通常ユーザーと確認できた場合だけ許可する
     // - ゲスト または ユーザー種別が不明な場合は、DB検索前に拒否する
     // 本人の診断ID を指定していても、ゲストには履歴一覧データを返さない
     if (user.is_anonymous !== false) {
@@ -222,7 +234,7 @@ export async function GET(request: Request) {
 
 
     // ----------------------------------認可チェック-------------------------------------------
-    // ログイン中ユーザー本人の診断履歴だけを完了済みに絞り、DBから取得
+    // # ログイン中ユーザー本人の診断履歴だけを完了済みに絞り、DBから取得
     // - 取得するデータ、取得する順番を指定して取得する
     // - scores: score を低い順に並べた栄養素(不足傾向が高い順)
     // - score: "asc" → 昇順、scoreの低い順に並べる。scoreが低いほど不足傾向が高い扱いのため、昇順で並べることで不足傾向が高い順になる
@@ -236,7 +248,7 @@ export async function GET(request: Request) {
       },
       orderBy: { createdAt: "desc" },
       include: {
-        // score を低い順に並べた栄養素(不足傾向が高い順)
+        // # score を低い順に並べた栄養素(不足傾向が高い順)
         scores: {
           orderBy: { score: "asc" },
           include: { nutrient: true },
@@ -245,7 +257,7 @@ export async function GET(request: Request) {
     });
     // ----------------------------------------------------------------------------------------------
 
-    // diagnosis配列をフロントに渡すデータの型に変換
+    // # diagnosis配列をフロントに渡すデータの型に変換
     // - toISOString() → APIやDB連携で使いやすい、標準的な文字列にする。データとして送るために使う
     // - slice(0, 3) → 上位3件だけを取得するために、配列の先頭から3件だけを抜き取る
     // - score が低い順に並んだ栄養素(scores)から、不足傾向が高い先頭3件を lowNutrients として返す
@@ -264,7 +276,7 @@ export async function GET(request: Request) {
       histories: formatted,
     };
 
-    // 変換したデータをJSON形式でフロントに返す
+    // # 変換したデータをJSON形式でフロントに返す
     return NextResponse.json(responseBody, { status: 200 });
   } catch (error) {
     console.error("診断履歴取得APIエラー:", error);

@@ -1,22 +1,79 @@
 // web/prisma/schema.prisma
 
-// 全体の概要
-// - DB にどのテーブル・カラム・関連を作るか決める
+// 【全体の概要】
+// # DBに保存するモデル と 制約 と 情報同士のつながり を定義するファイル。
 
-// ポイント
-// - schema.prisma 変更後は migration と Client再生成 が必要
-// - Prismaのリレーションフィールド名はcamelCaseが適している
+
+
+// 【役割】
+// # 箱の形を決める
+// - DB に どのテーブル・カラム(項目)・型・関連 を作るか決める
+
+
+
+
+// 【設定】
+// # PostgreSQLを `DATABASE_URL` で接続し、`prisma-client-js` を生成するためのスキーマ。
+
+// | モデル | 主なデータと役割 |
+// |---|---|
+// | `User` | 認証ユーザーと合わせるID、所有診断、ゲストの今回の診断ID |
+// | `Profile` | `authUserId`、任意のプロフィール情報、診断への関連 |
+// | `Diagnosis` | 所有者、状態、現在ステップ、開始・完了・作成・更新日時、任意のプロフィール |
+// | `DiagnosisQuestion` | 質問文、一意な順番、対応栄養素 |
+// | `DiagnosisAnswer` | 診断ごとの質問回答と回答日時 |
+// | `Nutrient` | 栄養素名、単位、基準値、質問・提案・スコア等への関連 |
+// | `DiagnosisNutrientScore` | 診断・栄養素ごとの保存スコア |
+// | `NutrientMessage` | 原因種別ごとの文章。`CauseType` 列挙型を使用 |
+// | `NutrientRecommendation` | `FOOD / ACTION` の提案文と表示順 |
+// | `Ingredient` / `Recipe` | 食品・料理のマスタ |
+// | `IngredientNutrient` / `RecipeNutrient` / `RecipeIngredient` | 食品・栄養素・料理間の関連 |
+
+//【制約】
+// # 回答は 診断ID と 質問ID、スコア は 診断ID と 栄養素ID の組が一意。
+
+// # 中間テーブルも対応IDの組が一意。
+
+// # 提案文 は 栄養素ID・type・titleで一意。
+
+// # これらが API や seed のupsertのキーになる。
+
+// 【実装上の読みどころ】
+// # `Diagnosis.status` は nullableな文字列で、APIが `IN_PROGRESS / COMPLETED` を使う。
+
+// # `currentGuestDiagnosisId` はnullableな文字列で、診断への外部キー関係は定義されていない。
+
+// # `Profile.authUserId` は一意な文字列で、Userとのrelationは定義されていない。
+
+// # 結果APIは `NutrientRecommendation` を使用する。
+
+// 【変更の影響】
+// # スキーマ変更時は対応するマイグレーション、Prisma Client、API、型、seedを照合する。
+
+// # 接続先DBへの適用状況はこのファイルからは分からない。
+
+
+
+// 【ポイント】
+// # schema.prisma 変更後は migration と Client再生成 が必要
+
+// # Prismaのリレーションフィールド名は`camelCase`が適している
+
+// # schema.prisma ： DBに保存するデータの構造や関連を定義する。
+// # seed.ts ： 定義された構造に対して、栄養素・診断質問・提案などのデータを登録する。
+
+
 
 // =============================================================================
 // 共通設定
 // =============================================================================
 
-// - Prisma Client（DB操作用のJSコード）を自動生成する設定
+// # Prisma Client（DB操作用のJSコード）を自動生成する設定
   generator client {
     provider = "prisma-client-js"
   }
 
-// - 「どのDBに」「どうやって」接続するかを設定
+// # 「どのDBに」・「どうやって」接続するかを設定
   datasource db {
     provider = "postgresql"
     url      = env("DATABASE_URL")
@@ -26,25 +83,32 @@
 // Enum(固定の状態・種類)
 // =============================================================================
 
-// enum CauseType
+// ### enum CauseType
 
-// 使用用途
-// - 原因タイプをUI/DB/APIで統一して扱える(集計・フィルタが簡単)
-// 役割
-// - 栄養不足の原因分類（摂取不足 / 食事リズム / ストレス / バランス）
+// 【使用用途】
+// # 原因タイプをUI/DB/APIで統一して扱える(集計・フィルタが簡単)
 
-// enum CauseType { ... }
+
+// 【役割】
+// # 栄養不足の原因分類（摂取不足 / 食事リズム / ストレス / バランス）
+
+
+// 【ポイント】
+// # enum CauseType { ... }
 // - 不足理由のカテゴリを文字列の揺れなしで固定化する仕組み
 // - 不足の理由カテゴリーを統一ルールで扱うため
 
 
-// LOW_INTAKE
+// # LOW_INTAKE
 // - 摂取量不足タイプを表す定数
-// IRREGULAR_MEAL
+
+// # IRREGULAR_MEAL
 // - 食事リズム乱れタイプを表す定数
-// HIGH_STRESS
+
+// # HIGH_STRESS
 // - ストレス由来タイプを表す定数
-// UNBALANCED_DIET
+
+// # UNBALANCED_DIET
 // - 偏食/バランス不良タイプを表す定数
 
 
@@ -58,15 +122,21 @@ enum CauseType {
 
 
 // =============================================================================
-// relationについて
-// - [] がついた側 = N側
-// - fields + references がある側 = FKを持つ側
+// 【relationについて】
+// # [] がついた側 = N側
 
-// relation
+// # fields + references がある側 = FKを持つ側
+
+// # 1対多 (1:N) の relation
+// - 1件のデータに対して、複数の関連データが存在できる関係を表す。
+// - [] は関連するデータを複数扱えることを表す。
+// - [] が書かれている model自体がN側になるという意味ではない。
+
+// # relation
 // - Profile ↔ Diagnosis（1:N）
 // - Diagnosis ↔ DiagnosisAnswer（1:N）
 
-// indexは回答一覧を取る時間を短くするために設定
+// # indexは回答一覧を取る時間を短くするために設定
 
 // =============================================================================
 
@@ -77,39 +147,50 @@ enum CauseType {
 // Auth/ユーザー系(ユーザーの土台)
 // =============================================================================
 
-// 使用用途
-// - Authとアプリ情報を分離して安全に拡張できる。
+// 【使用用途】
+// # Authとアプリ情報を分離して安全に拡張できる。
 
 
 // =============================================================================
 // model User
 // =============================================================================
 
-// 役割
-// - ユーザー と 診断 を関連づける
-// - Supabase Authと紐づく「認証ユーザーの受け皿」(ログイン主体)
+// 【役割】
+// # ユーザー と 診断 を関連づける
 
-// ポイント
-// - 1ユーザーが複数回診断できる
-// - 履歴の起点になる
+// # Supabase Authと紐づく「認証ユーザーの受け皿」(ログイン主体)
 
 
-// id String @id
+// 【ポイント】
+// # 1ユーザーが複数回診断できるようにしている。
+
+// # 1人のUser に 複数のDiagnosis が関連する。
+
+// # User が 1側・Diagnosis が N側
+
+// # 1 : N = User : Diagnosis
+// - User(1人の利用者) に対して Diagnosis(診断記録) 複数管理可能
+
+// # 履歴の起点になる
+
+
+
+// # `id String   @id`
 // - ユーザーの主キー（Supabase Auth の user.id を使う想定）
 
-// diagnoses Diagnosis[]
+// # `diagnoses   Diagnosis[]`
 // - 1ユーザーが複数回診断できる関係（履歴の根拠）
+// - diagnosis は このUser に関連する診断を複数扱うためのリレーションフィールド。
+// - Userテーブルの中に全ての診断データを配列として直接保存しているという意味ではない。
 
-// currentGuestDiagnosisId   String?
+// # `currentGuestDiagnosisId   String?`
 // - ゲストが結果を閲覧できる、今回の診断ID
 // - 通常ユーザーの結果取得では使用しない
 
-// - 新しいゲストがまだ診断を始めていない: null
-// - ゲストの診断作成成功後: 作成された診断ID
-// - 既存の通常ユーザー: null のままで問題なし
+// - 新しいゲストがまだ診断を始めていない : null
+// - ゲストの診断作成成功後 : 作成された診断ID
+// - 既存の通常ユーザー : null のままで問題なし
 
-// User1人
-// - Diagnosis 複数
 
 
 
@@ -123,26 +204,34 @@ model User {
 // model Profile
 // =============================================================================
 
-// 役割
-// - 診断時に使う「個人属性情報」
-
-// 使用用途
-// - 身長体重などで将来スコア補正可能
-// - 1ユーザー1プロフィール保証
+// 【役割】
+// # 診断時に使う「個人属性情報」
 
 
-// - この人は誰か・診断に使う基本情報・診断の親(診断の前提条件)
-// - Supabase Userと1:1
-// - authUserId   String   @uniqueでは、Supabase Authのuser.idを使用
+// 【使用用途】
+// # 身長体重などで将来スコア補正可能
+
+// # 1ユーザー1プロフィール保証
 
 
-// id String @id @default(cuid())
+// 【ポイント】
+// # この人は誰か・診断に使う基本情報・診断の親(診断の前提条件)
+
+// # Supabase User と 1:1
+
+// # `authUserId   String   @unique` では、Supabase Auth の `user.id` を使用
+
+
+// # `id   String   @id @default(cuid())`
 // - プロフィールの主キー（アプリ側で採番）。
-// authUserId String @unique
+
+// # `authUserId   String   @unique`
 // - Supabaseのユーザーと結びつけるユニークキー（1人1プロフィール）。
-// nickname / gender / height / weight / birthDate ...
+
+// # nickname / gender / height / weight / birthDate ...
 // - 診断に使う基礎情報（将来スコア補正にも使える）。
-// diagnoses Diagnosis[]
+
+// # `diagnoses   Diagnosis[]`
 // - プロフィールに紐づく診断履歴（必要なら user と二重で持つ設計もOK）。
 
 
@@ -170,45 +259,63 @@ model Profile {
 // model Diagnosis
 // =============================================================================
 
-// 役割
-// - 「1回の診断セッション」(イベント・状態を持つ)
-
-// 使用用途
-// - 「何月何日に診断したか」 をDBで保証でき、履歴機能が作れる。
-// - いつ診断したか記録
-// - 回答ログを紐付け
-// - 集計スコアを保存
+// 【役割】
+// # 「1回の診断セッション」(イベント・状態を持つ)
 
 
-// - 回答ログと1:Nの関係
-// - userと紐付け
-// - userIdはSupabaseAuthのuser.id
-// - Diagnosisは必ず誰かに属する
+// 【使用用途】
+// # 「何月何日に診断したか」 をDBで保証でき、履歴機能が作れる。
+
+// # いつ診断したか記録
+
+// # 回答ログを紐付け
+
+// # 集計スコアを保存
 
 
-// id String @id @default(cuid())
+// 【ポイント】
+// # 回答ログ と 1:Nの関係
+
+// # userと紐付け
+
+// # userId は SupabaseAuth の `user.id`
+
+// # Diagnosis は 必ず誰かに属する
+
+
+// # `id   String   @id   @default(cuid())`
 // - 診断イベントのID（1回の診断を一意に識別）。
-// userId String
+
+// # `userId   String`
 // - 誰の診断かを示す外部キー。
-// user User @relation(...)
+
+// # `user   User   @relation(...)`
 // - userId が User.id を参照していることを明示。
-// status String?
+
+// # `status   String?`
 // - 診断の状態（進行中/完了など）を保持。
-// currentStep Int?
+
+// # `currentStep   Int?`
 // - 途中再開のための“今何問目か”を保存。
-// completedAt DateTime?
+
+// # `completedAt   DateTime?`
 // - 完了時刻（履歴の時系列に必須）。
-// createdAt DateTime @default(now())
+
+// # `createdAt   DateTime   @default(now())`
 // - 作成日時（診断開始タイミング）。
-// updatedAt DateTime @updatedAt
+
+// # `updatedAt   DateTime   @updatedAt`
 // - 更新日時（途中回答更新の監視に便利）。
-// answers DiagnosisAnswer[]
+
+// # `answers   DiagnosisAnswer[]`
 // - この診断で生まれた回答ログ一覧。
-// scores DiagnosisNutrientScore[]
+
+// # `scores   DiagnosisNutrientScore[]`
 // - この診断で算出された栄養素スコア一覧。
 // - Diagnosis1件に対して、複数のDiagnosisNutrientScoreがぶら下がっている状態。
 // - 1回の診断で鉄・亜鉛・ビタミンCなど複数の栄養スコアを持つから必要
-// @@index([userId])
+
+// # `@@index([userId])`
 // - ユーザー別に診断履歴を高速取得するための索引。
 
 
@@ -243,34 +350,46 @@ model Diagnosis {
 // model DiagnosisQuestion
 // =============================================================================
 
-// 役割
-// - 診断マスタ質問
+// 【役割】
+// # 診断マスタ質問
 
 
-// 使用用途
-// - どの質問がどの栄養素に紐づくか保証
-// - 質問が増えても “どの栄養素に効く質問か” がDBで保証される。
-// - 表示順固定
+// 【使用用途】
+// # どの質問がどの栄養素に紐づくか保証
+
+// # 質問が増えても “どの栄養素に効く質問か” がDBで保証される。
+
+// # 表示順固定
 
 
-// - 質問はマスタ(増えない=固定)
-// - スコアに影響する質問
-// - 全診断共通
-// - 回答ログ(DiagnosisAnswer)と1:Nの関係
-// - 質問 → "IRON"の流れから、質問 → nutrientId → Nutrientテーブル　の流れに変更
+// 【ポイント】
+// # 質問はマスタ(増えない=固定)
+
+// # スコアに影響する質問
+
+// # 全診断共通
+
+// # 回答ログ(DiagnosisAnswer)と1:Nの関係
+
+// # 質問 → "IRON"の流れから、質問 → nutrientId → Nutrientテーブル　の流れに変更
 
 
-// id String @id @default(cuid())
+// # `id   String @id @default(cuid())`
 // - 質問の主キー（マスタ）。
-// questionText String
+
+// # `questionText String`
 // - 画面に出す質問文。
-// order Int @unique
+
+// # `order   Int   @unique`
 // - 表示順（順番がブレないように固定化）。
-// nutrientId String
+
+// # `nutrientId String`
 // - この質問がどの栄養素スコアに寄与するか（計算用キー）。
-// nutrient Nutrient @relation(...)
+
+// # `nutrient   Nutrient @relation(...)`
 // - nutrientId が Nutrient.id を参照することを明示。
-// answers DiagnosisAnswer[]
+
+// # `answers DiagnosisAnswer[]`
 // - この質問に対する回答ログ（履歴）を逆参照できる。
 
 
@@ -293,61 +412,78 @@ model DiagnosisQuestion {
 // model DiagnosisAnswer
 // =============================================================================
 
-// 役割
-// - 回答ログ(回答履歴)
-
-// 使用用途
-// - 途中保存・上書き保存（upsert）・重複防止が正しく作れる。
-// - 1診断1質問1回答を保証
-
-// - どの診断で、どの質問に、どう答えたか、いつ答えたかを履歴として保存
-// - 質問は固定
-// - 回答ログは増え続ける
-// - 診断ごとに独立
-// - スコア集計が目的
+// 【役割】
+// # 回答ログ(回答履歴)
 
 
-// - DiagnosisAnswerはDiagnosisとDiagnosisQuestion両方に属する。
-// その為、relationが２つ存在する。(中間テーブル的存在)
-// relationの外部キーは必ず参照先と同じ型
-// @@unique([diagnosisId, questionId]) → 1診断×1質問 = 1回答を保証
-
-// - idはStringの仕様に変更
-// (seed.tsのconst diagnosisAnswers内でdiagnosisIdを文字列として扱っているため)
-// 意味をあるIDをそのまま使うため
-
-// - answerValueをvalue(ただの数値として)に変更
-// valueには意味を持たせすぎない仕様
-// 回答以外にもvalueの数値(Int)を使うため(スコア、回数、強度、Yes/No(0/1)など)
-
-// - diagnosisId / questionId は 意味を持つ識別子なのでStringにする
-// 数値IDに変換する理由がない
-// フロント・API・seed すべてで同じ値を使える
-
-// - DiagnosisAnswerからResultを切り離す
+// 【使用用途】
+// # 途中保存・上書き保存（upsert）・重複防止が正しく作れる。
+// # 1診断・1質問・1回答 を保証
 
 
-// id String @id @default(cuid())
+// 【ポイント】
+// # どの診断で、どの質問に、どう答えたか、いつ答えたか を履歴として保存
+
+// # 質問は固定
+
+// # 回答ログは増え続ける
+
+// # 診断ごとに独立
+
+// # スコア集計が目的
+
+
+// # `DiagnosisAnswer` は `Diagnosis` と `DiagnosisQuestion` の両方に属する。
+// - その為、relation が ２つ存在する。(中間テーブル的存在)
+// - relationの外部キーは必ず参照先と同じ型
+// - @@unique([diagnosisId, questionId]) → 1診断×1質問 = 1回答を保証
+
+// # `id` は Stringの仕様 に変更
+// - `seed.ts` の `const diagnosisAnswers` 内で `diagnosisId` を 文字列として扱っているため
+// - 意味をあるIDをそのまま使うため
+
+// # `answerValue` を `value`(ただの数値として)に変更
+// - valueには意味を持たせすぎない仕様
+// - 回答以外にも `value` の 数値(Int)を使うため(スコア、回数、強度、Yes/No(0/1) etc)
+
+// # diagnosisId / questionId は 意味を持つ識別子なので `String` にする
+// - 数値IDに変換する理由がない
+// - フロント・API・seed すべてで同じ値を使える
+
+// # `DiagnosisAnswer` から `Result` を切り離す
+
+
+// # `id String @id @default(cuid())`
 // - 回答ログの主キー。
-// diagnosisId String
+
+// # `diagnosisId String`
 // - どの診断イベントの回答か。
-// questionId String
+
+// # `questionId String`
 // - どの質問への回答か。
-// diagnosis Diagnosis @relation(...)
+
+// # `diagnosis Diagnosis @relation(...)`
 // - 診断と紐づく（診断削除で回答も追える）。
-// question DiagnosisQuestion @relation(...)
+
+// # `question DiagnosisQuestion @relation(...)`
 // - 質問マスタと紐づく（質問の栄養素を辿れる）。
-// value Int
+
+// # `value Int`
 // - 回答値（スコア計算の“点数そのもの”だけを持つ）。
-// answeredAt DateTime?
+
+// # `answeredAt DateTime?`
 // - いつ回答したか（途中回答の履歴や分析に使える）。
-// createdAt / updatedAt
+
+// # createdAt / updatedAt
 // - ログとしての基本情報（更新追跡）。
-// @@unique([diagnosisId, questionId])
+
+// # `@@unique([diagnosisId, questionId])`
 // - 1診断×1質問=1回答 をDBで保証（重複保存防止の核）。
-// @@index([diagnosisId])
+
+// # `@@index([diagnosisId])`
 // - 診断結果計算で回答一覧を高速取得。
-// @@index([questionId])
+
+// # `@@index([questionId])`
 // - 質問別の回答分析を高速化。
 
 
@@ -385,37 +521,48 @@ model DiagnosisAnswer {
 // =============================================================================
 
 
-// 役割
-// - スコア計算の基準単位(単位基準値を持つため)
+// 【役割】
+// # スコア計算の基準単位(単位基準値を持つため)
 
-// 使用用途
-// - 計算のキー（id）と表示（name）を完全分離できる。
-// - 推奨量管理
-// - 各種リンク管理
+// 【使用用途】
+// # 計算のキー（id）と表示（name）を完全分離できる。
 
-// ポイント
-// - 栄養素そのもの
+// # 推奨量管理
 
-// id String @id @default(cuid())
+// # 各種リンク管理
+
+// 【ポイント】
+// # 栄養素そのもの
+
+// # `id String @id @default(cuid())`
 // - 栄養素の主キー（計算キー）。
-// name String @unique
+
+// # `name   String   @unique`
 // - 表示名（画面・文章に出す人間向けラベル）。
-// unit String
+
+// # `unit   String`
 // - 単位（mg, g など表示用）。
-// dailyStandard Float
+
+// # `dailyStandard   Float`
 // - 目安量（将来の不足判定・レコメンドの基準）。
-// messages NutrientMessage[]
+
+// # `messages   NutrientMessage[]`
 // - 原因タイプごとの表示文言セット。
-// questions DiagnosisQuestion[]
+
+// # `questions   DiagnosisQuestion[]`
 // - この栄養素に紐づく質問マスタ。
-// DiagnosisNutrientScores DiagnosisNutrientScore[]
+
+// # `DiagnosisNutrientScores   DiagnosisNutrientScore[]`
 // - 診断ごとのスコア履歴（推移が作れる）。
-// ingredientLinks / recipeLinks ...
+
+// # ingredientLinks / recipeLinks ...
 // - 食材・レシピ提案へ繋ぐリンク。
-// recommendations NutrientRecommendation[]
+
+// # `recommendations   NutrientRecommendation[]`
 // - 1つの栄養素が、複数の提案を持てるようにしている。
 // 例.
 // 鉄 → 食品提案1・食品提案2・行動提案1
+
 // - NutrientRecommendation側 から栄養素をつなぐだけでなく、栄養素側から提案一覧を取得するため
 
 
@@ -442,31 +589,42 @@ model Nutrient {
 // model NutrientMessage(不足理由ごとのストーリー文)(栄養素×原因ストーリー)
 // =============================================================================
 
-// 役割
-// - 不足理由×栄養素の文章マスタ(栄養素×原因ごとの「一言/共感/原因/行動」を確定表示するため)
+// 【役割】
+// # 不足理由 × 栄養素の文章マスタ
+// - 栄養素 × 原因ごとの「一言/共感/原因/行動」を確定表示するため
 
 
-// 使用用途
-// - 診断結果の“見せ方”をDBで管理でき、UIが薄くなる。
-// - 表示文をDB管理
-// - 原因タイプごとに分けられる
+// 【使用用途】
+// # 診断結果の“見せ方”をDBで管理でき、UIが薄くなる。
 
-// - 1栄養素 × 1原因タイプ = 1セット
+// # 表示文をDB管理
+
+// # 原因タイプごとに分けられる
 
 
-// id String @id @default(cuid())
+// 【ポイント】
+// # 1栄養素 × 1原因タイプ = 1セット
+
+
+// # `id   String   @id @default(cuid())`
 // - 文言レコードの主キー。
-// nutrientId String
+
+// # `nutrientId   String`
 // - どの栄養素の文言か。
-// causeType CauseType
+
+// # `causeType   CauseType`
 // - どの原因タイプ向けか（enumで揺れない）。
-// shortMessage / empathyText / reasonText / actionText
+
+// # shortMessage / empathyText / reasonText / actionText
 // - 結果画面の文章素材。
-// nutrient Nutrient @relation(...)
+
+// # `nutrient   Nutrient   @relation(...)`
 // - 栄養素マスタへ接続。
-// @@unique([nutrientId, causeType])
+
+// # `@@unique([nutrientId, causeType])`
 // - 1栄養素×1原因=1セット を保証（文章の重複登録防止）。
-// @@index([nutrientId])
+
+// # `@@index([nutrientId])`
 // - 栄養素別に文章を取りやすくする。
 
 
@@ -495,35 +653,48 @@ model NutrientMessage {
 // =============================================================================
 
 
-// 役割
-// - 診断結果の保存テーブル(比較・集計・推移を楽にするため)
-
-// 使用用途
-// - 履歴比較可能・ランキング表示・グラフ化の土台が完成。
-// - 集計済みスコア保存
-// - 再計算不要
+// 【役割】
+// # 診断結果の保存テーブル
+// - 比較・集計・推移を楽にするため
 
 
-// - 「1栄養素＝1行」
+// 【使用用途】
+// # 履歴比較可能・ランキング表示・グラフ化の土台が完成。
 
-// id String @id @default(cuid())
+// # 集計済みスコア保存
+
+// # 再計算不要
+
+
+// 【ポイント】
+// # 「1栄養素＝1行」
+
+// # `id   String   @id @default(cuid())`
 // - スコア保存レコードの主キー。
-// diagnosisId String
+
+// # `diagnosisId   String`
 // - どの診断の結果か。
-// nutrientId String
+
+// # `nutrientId   String`
 // - どの栄養素のスコアか。
-// score Int
+
+// # `score   Int`
 // - 栄養素ごとの 0~100 の栄養充足傾向スコア（回答ログから集計して保存する）。
 // - 高いほど不足リスクが低く、低いほど不足しやすい傾向を表す。
-// diagnosis Diagnosis @relation(...)
+
+// # `diagnosis   Diagnosis   @relation(...)`
 // - 診断イベントへ紐づく。
-// nutrient Nutrient @relation(...)
+
+// # `nutrient   Nutrient   @relation(...)`
 // - 栄養素マスタへ紐づく。
-// @@unique([diagnosisId, nutrientId])
+
+// # `@@unique([diagnosisId, nutrientId])`
 // - 診断×栄養素=1行 を保証（上書き/再計算が安全）。
-// @@index([diagnosisId])
+
+// # `@@index([diagnosisId])`
 // - 診断結果表示が速くなる。
-// @@index([nutrientId])
+
+// # `@@index([nutrientId])`
 // - 栄養素別推移分析が速くなる。
 
 
@@ -549,27 +720,36 @@ model DiagnosisNutrientScore {
 // Recipe/Ingredient/中間テーブル(提案エンジン)
 // =============================================================================
 
-// 使用用途 : 不足栄養素 → 食材/レシピ提案 → 買い物/代替の“一気通貫”が作れる。
+// 【使用用途】
+// # 不足栄養素 → 食材/レシピ提案 → 買い物/代替の“一気通貫”が作れる。
 
 
 // =============================================================================
 // model Recipe(料理)
 // =============================================================================
 
-// 役割
-// - 診断結果で表示する料理名を管理するマスタ
-// - 現在は料理名だけを保存する
-// - 詳しい材料・分量・作り方は、将来のレシピ機能で設計する予定
+// 【役割】
+// # 診断結果で表示する料理名を管理するマスタ
 
-// 使用用途
-// - 栄養素と接続
-// - 食材と接続
+// # 現在は料理名だけを保存する
 
-// id / name
+// # 詳しい材料・分量・作り方は、将来のレシピ機能で設計する予定
+
+
+// 【使用用途】
+// # 栄養素 と 接続
+
+// # 食材 と 接続
+
+
+// 【ポイント】
+// # id / name
 // - レシピの識別と表示名。
-// nutrientLinks
+
+// # `nutrientLinks`
 // - 料理と栄養素を結び付ける。
-// ingredientLinks
+
+// # `ingredientLinks`
 // - 料理と主要な食品を結び付ける。
 
 
@@ -589,18 +769,24 @@ model Recipe {
 // model Ingredient(食材)
 // =============================================================================
 
-// 役割
-// - 食材マスタ(食材をデータとして扱い提案を自動化するため)
+// 【役割】
+// # 食材マスタ
+// - 食材をデータとして扱い提案を自動化するため
 
-// 使用用途
-// - レシピと多対多
-// - 栄養素と多対多
 
-// id / name @unique
+// 【使用用途】
+// # レシピと多対多
+
+// # 栄養素と多対多
+
+// 【ポイント】
+// # id / name @unique
 // - 食材の識別と表示（重複防止）。
-// category String?
+
+// # `category   String?`
 // - 野菜/肉/乳製品などの分類（フィルタ用）。
-// nutrientLinks / recipeLinks
+
+// # nutrientLinks / recipeLinks
 // - 食材から栄養/レシピへ辿れるようにする。
 
 
@@ -623,14 +809,15 @@ model Ingredient {
 // model RecipeNutrient(料理×栄養素 多対多)
 // =============================================================================
 
-// 役割
-// - 料理×栄養素の関連付け
+// 【役割】
+// # 料理×栄養素の関連付け
 
-
-// recipeId / nutrientId
+// 【ポイント】
+// # recipeId / nutrientId
 // - 提案する料理 と 関連する栄養素
 // - 料理ID と 栄養素ID を結びつける
-// @@unique([recipeId, nutrientId])
+
+// # `@@unique([recipeId, nutrientId])`
 // - 同じ組み合わせの重複防止のため
 
 
@@ -652,16 +839,18 @@ model RecipeNutrient {
 // model IngredientNutrient(ざっくり栄養値)(食品×栄養素)
 // =============================================================================
 
-// 役割
-// - 食品×栄養素の概算量(多対多でつないで「不足→料理→買い物→置換」「家にある物で不足を埋める」を可能にするため)
+// 【役割】
+// # 食品 × 栄養素の概算量
+// - 多対多でつないで「不足→料理→買い物→置換」「家にある物で不足を埋める」を可能にするため
 
-
+// 【ポイント】
 // ingredientId / nutrientId / approxAmount
 // - 食品に含まれる栄養の概算（不足埋めの根拠）。
-// @@unique([ingredientId, nutrientId])
+
+// # `@@unique([ingredientId, nutrientId])`
 // - 重複防止。
 
-// approxAmount Float?
+// # `approxAmount   Float?`
 // - 食品に含まれる栄養素の概算量。
 // - 現在は、食品名との関連付けを優先するため null を許可する。
 // - 将来、100g・1個・1食分 などの基準と一緒に登録予定
@@ -687,17 +876,23 @@ model IngredientNutrient {
 // model RecipeIngredient(料理×食品)
 // =============================================================================
 
-// 役割
-// - どの料理に、どの主要食品が使われるかを表す中間モデル
-// - 現在は料理と食品の関連だけを管理する。
-// - 分量は将来のレシピ詳細機能で追加予定
-// - 多対多でつないで「不足→料理→買い物→置換」「家にある物で不足を埋める」を可能にするため
+// 【役割】
+// # どの料理に、どの主要食品が使われるかを表す中間モデル
 
-// recipeId / ingredientId
+// # 現在は料理と食品の関連だけを管理する。
+
+// # 分量は将来のレシピ詳細機能で追加予定
+
+// # 多対多でつないで「不足→料理→買い物→置換」「家にある物で不足を埋める」を可能にするため
+
+
+// 【ポイント】
+// # recipeId / ingredientId
 // - 料理 と 食品
-// @@unique([recipeId, ingredientId])
+
+// # `@@unique([recipeId, ingredientId])`
 // - 重複防止。
-// 同じ料理と同じ食品の組み合わせを重複登録しない。
+// - 同じ料理と同じ食品の組み合わせを重複登録しない。
 
 
 
@@ -720,11 +915,11 @@ model RecipeIngredient {
 // enum RecommendationType
 // =============================================================================
 
-// ポイント
-// - 1つの栄養素び対して、複数の食品・行動提案を持てる
+// 【ポイント】
+// # 1つの栄養素に対して、複数の食品・行動提案を持てる
 
 
-// 関係のイメージ
+// 【関係のイメージ】
 // 例.
 // Nutrient
 // 鉄
@@ -735,21 +930,22 @@ model RecipeIngredient {
 // │
 // ├─ NutrientRecommendation
 // │  type: FOOD
-// │  title: 別の食品提案
+// │  title: 別の食品に関する提案
 // │
 // └─ NutrientRecommendation
 //     type: ACTION
 //     title: 生活行動に関する提案
 
 
-// enum RecommendationType {...}
+// 【ポイント】
+// # `enum RecommendationType {...}`
 // - 提案の種類を固定
 // - 自由な文字列にすると怒る表記揺れを防ぐため
 
-// FOOD
+// # FOOD
 // - 食品・食材に関する提案
 
-// ACTION
+// # ACTION
 // - 生活行動に関する提案
 
 
@@ -764,41 +960,51 @@ enum RecommendationType {
 // =============================================================================
 // model NutrientRecommendation {...}
 // =============================================================================
-// - 栄養素に対する提案1件を保存するmodel
-// - 1行が、「鉄 × FOOD × 赤身肉を取り入れる」 のような1提案を表す。
+// 【役割】
+// # 栄養素に対する提案1件を保存するmodel
 
-// id
+// # 1行が、「鉄 × FOOD × 赤身肉を取り入れる」 のような1提案を表す。
+
+
+// 【ポイント】
+// # `id`
 // - 提案1件ごとの主キー
-// nutrientId
+
+// # `nutrientId`
 // - この提案がどの栄養素に属するかを保存する
-// type
+
+// # `type`
 // - この提案が FOOD なのか ACTION なのかを保存する
-// title
+
+// # `title`
 // - 画面で目立たせるタイトル
-// description
+
+// # `description`
 // - 提案の補足説明を保存する
-// sortOrder
+
+// # `sortOrder`
 // - 提案の表示順を保存する
-// nutrient Nutrient @relation(...)
-// - nutrient Nutrient
-// この提案が属する栄養素本体を表す
-// - fields: [nutrientId]
-// この model内 のどのカラムが外部キーなのかを指定している
-// - references: [id]
-// Nutrient のどのカラムを参照するかを指定しています。
+
+// # `nutrient   Nutrient   @relation(...)`
+// - `nutrient Nutrient` : この提案が属する栄養素本体を表す
+// - `fields: [nutrientId]` : この model内 のどのカラムが外部キーなのかを指定している
+// - `references: [id]` : Nutrient のどのカラムを参照するかを指定しています。
 // 例.
 // NutrientRecommendation.nutrientId
 // ↓
 // Nutrient.id
 
 
-// createdAt
+// # `createdAt`
 // - 提案レコードを最初に作った日時を自動保存する
-// updatedAt
+
+// # `updatedAt`
 // - 提案を更新したときの日時をPrismaが自動更新する
-// @@unique([nutrientId, type, title])
+
+// # `@@unique([nutrientId, type, title])`
 // -  3項目(栄養素・提案種類・タイトル)がすべて同じ提案を重複登録できないようにします。
-// @@index([nutrientId, type, sortOrder])
+
+// # `@@index([nutrientId, type, sortOrder])`
 // - 次回からの取得を効率化するための索引です。
 // 特定の栄養素
 // ↓

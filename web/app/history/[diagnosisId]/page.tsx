@@ -1,27 +1,55 @@
 // web/app/history/[diagnosisId]/page.tsx
 
 
-// 全体の概要
-// - ログイン中ユーザー本人の診断履歴詳細を表示するページ
-// - ログイン中ユーザーの token と URL の [diagnosisId] を使い、履歴詳細API を呼び出す。
-// - 診断日・チャート・全栄養スコア一覧・満たせている上位3栄養素・不足傾向の下位3栄養素・前回差分 を表示するページ
+// 【全体の概要】
 
-
-
-
-// 役割
-// /history/[diagnosisId]/page.tsx
-//   ↓
-// tokenを送る・API結果を受け取る・表示する
+// # ログイン中ユーザー本人の 診断履歴詳細 と 前回比較 を表示するページのコンポーネント
 
 
 
 
 
-// ポイント
+// 【役割】
+
+// # 入口・取得
+// - `/history/[diagnosisId]` のClient Component。
+// - 診断ID と token を組にした `requestKey` を作り、履歴詳細APIを取得する。
+// - keyが一致する診断結果詳細 だけを表示する。
+
+// # 表示
+// - 診断日・`SafeRadarChart`・全栄養素・高スコア と 低スコア各最大3件・前回との差分 を描画する。
+// - `nutrientScores` をチャート入力に変換し、前回値は `??` で判定して0点として保持し、表示する。
+
+// # 失敗時
+// - 認証確認後にトークンがなければログインへ遷移する。
+// - API・通信・ID のエラーは メッセージ と 履歴一覧リンクを表示する。
+// - ゲスト専用のUI分岐はなく、API の 403メッセージ を表示する。
+
+// # 状態管理・関連
+// - パラメーター や 認証の変化 時に `AbortController` で 古いfetch を中断する。
+// - SWRを使わず、key付きの`React state` で結果を持つ。
+// - 対応する履歴詳細API と 共通差分関数 を合わせて読む。
 
 
-// web/app/history/[diagnosisId]/page.tsx での画面表示内容
+// # ログイン中ユーザー本人の診断履歴詳細を表示するページ
+
+// # ログイン中ユーザーの token と URL の [diagnosisId] を使い、履歴詳細API を呼び出す。
+
+// # 診断日・チャート・全栄養スコア一覧・満たせている上位3栄養素・不足傾向の下位3栄養素・前回差分 を表示するページ
+
+// # 履歴詳細ページ(`/history/[diagnosisId]/page.tsx`) から 履歴詳細APIに tokenを送り、
+// API結果を受け取る・表示する
+
+
+
+
+
+// 【ポイント】
+
+// # 診断ID を使用して、 履歴詳細API を呼び出す。
+// - GET /api/diagnosis/history/[diagnosisId]
+
+// # `web/app/history/[diagnosisId]/page.tsx` での画面表示内容
 // - 診断日
 // - レーダーチャート
 // - 全栄養素のスコア一覧
@@ -30,20 +58,27 @@
 // - 前回との差分
 
 
-// 注意点
-// - このページは SWR ではなく、useEffect と useState で 履歴詳細取得、表示 に 必要なデータを管理する
-// - requestKey は 表示対象が正しいかを確認するために必要であり、サーバー側で認証の代わりとして使用するものではない。
-// - token や requestKey を画面・ログ へ出力しない
-// - このページでは APi側の認証・所有者確認・DB処理 は変更しない。
+// 【注意点】
+// # このページは `SWR` ではなく、`useEffect` と `useState` で 履歴詳細取得・表示 に 必要なデータを管理する
+
+// # `requestKey` は 表示対象が正しいかを確認するために必要。
+// - サーバー側で認証の代わりとして使用するものではない。
+
+// # token や requestKey を画面・ログ へ出力しない
+
+// # このページでは APi側の認証・所有者確認・DB処理 は変更しない。
 
 
 
-// 古くなった取得結果への対策
-// - 取得結果と、その取得条件を表すrequestKey を一緒に保存する
-// - 現在の requestKey と一致する データ・エラー だけを表示する。
-// - 依存値([diagnosisId・token・isSessionLoading・requestKey]) の変更(データ取得条件) や 画面離脱 が行われた場合、
-// 古い取得処理・通信を無効にする
-// - 未ログイン時は履歴詳細を表示せず、ログインページへ遷移する。
+// 【古くなった取得結果への対策】
+// # 取得結果と、その取得条件を表す`requestKey` を一緒に保存する
+
+// # 現在の `requestKey` と一致する データ・エラー だけを表示する。
+
+// # 依存値([diagnosisId・token・isSessionLoading・requestKey]) の変更(データ取得条件) や 画面離脱 が行われた場合、
+// 古い取得処理・通信を無効にする。
+
+// # 未ログイン時は診断履歴詳細 を表示せず、ログインページへ遷移する。
 
 
 
@@ -53,7 +88,7 @@
 
 
 
-// このファイル内の流れ
+// 【このファイル内の流れ】
 
 
 // 履歴一覧ページを開く
@@ -110,7 +145,7 @@
 
 
 
-// 全体の流れ
+// 【全体の流れ】
 
 // 履歴一覧ページを開く
 //   ↓
@@ -231,14 +266,14 @@ import ErrorMessage from "@/components/ui/ErrorMessage";
 import Card from "@/components/ui/Card";
 
 
-// APIから取得する 履歴詳細データの型 を定義
-// - 成功時に取得し、使用するデータの型
+// # APIから取得する 履歴詳細データの型 を定義
+// - 取得成功時に取得し、使用するデータの型
 type HistoryDetailSuccessResponse = Extract<
   GetDiagnosisHistoryDetailResponse,
   { success: true }
 >;
 
-// 指定した条件に対応する取得結果だけを表示するための 型を定義
+// # 指定した条件に対応する取得結果だけを表示するための 型を定義
 // - API から取得した履歴詳細データ と 取得条件を表すキー の組み合わせ
 type HistoryDetailState = {
   key: string;
@@ -247,15 +282,16 @@ type HistoryDetailState = {
 };
 
 
-// 履歴詳細ページのコンポーネントを定義
+// # 履歴詳細ページのコンポーネントを定義
 export default function HistoryDetailPage() {
   const router = useRouter();
-  // useParams で取得する diagnosisId の型を<{ diagnosisId: string }>() として定義
-  // URLの [diagnosisId] を文字列として取り出す
+  // # `useParams` で取得する `diagnosisId` の型を `<{ diagnosisId: string }>()` として定義
+  // - URLの `[diagnosisId]` を 文字列として取り出す
   const params = useParams<{ diagnosisId: string }>();
-  // URLの [diagnosisId] から診断IDを取得
+  // # URLの `[diagnosisId]` から 診断ID を取得
   const diagnosisId = params.diagnosisId;
 
+  // # Supabase より 認証状態(token) を取得
   const {
     token,
     isLoading: isSessionLoading,
@@ -263,42 +299,42 @@ export default function HistoryDetailPage() {
 
 
 
-  // 履歴詳細データ の取得条件を定義
-  // - 同じ診断IDでも、token が変われば別の取得として扱う
-  // - token や 診断ID が変わった時点で、それ以前の結果は表示対象から外れる
+  // # 診断履歴詳細データ の 取得条件を定義
+  // - 同じ診断IDでも、`token` が変われば別の取得として扱う
+  // - `token` や 診断ID が変わった時点で、それ以前の結果は表示対象から外れる、
   // 成功データだけでなく以前のエラーメッセージも引き継がないし、表示対象から外れる
   const requestKey = token && diagnosisId ? JSON.stringify([diagnosisId, token]) : null;
 
-  // APIから取得した 指定した表示条件にあてはまる履歴詳細データ を保存するstate
+  // # 診断履歴詳細API から取得した 指定した表示条件にあてはまる診断履歴詳細データ を保存するstate
   // - 最初はまだ取得していないので null
   const [resultState,setResultState] = useState<HistoryDetailState | null>(null);
 
-  // 現在の取得条件(requestKey)と一致する結果だけ表示対象とする
+  // # 診断履歴詳細データの現在の取得条件(requestKey)と一致する結果だけ表示対象とする
   // - 過去の条件で取得したデータ・エラーは使用しない
 
-  // resultState.key
-  // - 現在、保存されている取得結果に対して指定した取得条件 のキー
-  // - 現在の requestKey と一致する場合だけ取得した履歴詳細データを表示対象にする
+  // # resultState.key
+  // - 現在、保存されている取得結果 に対して指定した取得条件 のキー
+  // - 現在の `requestKey` と一致する場合だけ取得した履歴詳細データ を表示対象にする
   const currentResult = requestKey && resultState?.key === requestKey ? resultState : null;
-
+  // # 取得した 指定した取得条件(requestKey)と一致する診断履歴詳細データ を保存する箱
   const historyDetail = currentResult?.data ?? null;
 
-  // URL の不正を優先し、次に現在の取得条件のエラー表示する
+  // # URL の不正を優先確認・現在の取得条件に不一致 の場合のエラー表示
   const errorMessage = !diagnosisId ? "診断IDがありません" : currentResult?.errorMessage ?? "";
 
-  // 読み込み中表示
-  // - 取得条件は揃っているが、現在の条件に対応する成功・失敗の結果がまだない場合の表示。
+  // # 読み込み中表示の条件
+  // - 取得条件は揃っているが、現在の取得条件に対応する成功・失敗の結果がまだない場合、読み込み中表示をする。
   const isLoading = requestKey !== null && currentResult === null;
 
 
 
 
 
-  // 履歴詳細を表示する
-  // - diagnosisId・token・isSessionLoading・requestKey が変わった時、現在の条件で
-  // API取得を実行し、履歴詳細データを取得し、表示する
+  // # 診断履歴詳細ページ  表示処理
+  // - 依存値(diagnosisId・token・isSessionLoading・requestKey) が変わる度、現在の条件で
+  // API取得を実行し、診断履歴詳細データを取得し、表示する
   useEffect(() => {
-     // 以下の場合、API を呼ばず処理中止。履歴詳細を表示しない。
+     // # 以下の場合、API を呼ばず処理中止。診断履歴詳細 を表示しない。
     // - Supabase がログイン状態を確認中(isSessionLoading)
     // - token がないため未ログイン(!token)
     // - 診断ID が存在しない、確認できない(!diagnosisId)
@@ -307,48 +343,47 @@ export default function HistoryDetailPage() {
       return;
     }
 
-    // 不要な通信の中止を管理するオブジェクトを作る処理
+    // # 不要な通信の中止を管理するオブジェクトを作る処理
     const controller = new AbortController();
 
-    // この useEffect 内で開始した取得処理が、現在も有効かの状態 を管理する
+    // # この useEffect 内で開始した取得処理が、現在も有効かの状態 を管理する
     // - 古い処理による state更新を止めるため
     // - 最初は 有効状態(true)
     let isActive = true;
 
     const fetchHistoryDetail = async () => {
       try {
-        // token付きで履歴詳細API(web/app/api/diagnosis/history/[diagnosisId]/route.ts)を呼ぶ
+        // # token付きで 履歴詳細API(web/app/api/diagnosis/history/[diagnosisId]/route.ts)を呼ぶ
         // - フロント側(web/app/history/[diagnosisId]/page.tsx) が
         // GET /api/diagnosis/history/${diagnosisId} で Authorization ヘッダー に Bearer token 付きで、
         // API側(web/app/api/diagnosis/history/[diagnosisId]/route.ts) に送り、呼び出す。
-        // - API側で Authorizationヘッダーからtokenを検証し取得した diagnosisId + userId で本人の診断だけ確認し、取得する為の構成
-        // そして、フロントに 本人の履歴詳細データだけを返す
+        // - API側で Authorizationヘッダーから `token` を検証し取得した `diagnosisId + userId` で 本人の診断だけかどうかを確認し、取得する為の構成
+        // そして、フロントに 本人の診断履歴詳細データ だけを返す
         const response = await fetch(`/api/diagnosis/history/${encodeURIComponent(diagnosisId)}`,
           {
             method: "GET",
             headers: {Authorization: `Bearer ${token}`},
             cache: "no-store",
-            // ブラウザ側で、このfetchに中止通知を受け取らせるための設定
-            // - API側の検索条件や認証条件ではない
+            // # ブラウザ側で、この fetch の際に中止通知を受け取らせるための設定
+            // - API側の 検索条件 や 認証条件 ではない
             // - 中止を指示する側(controller) と その通知を受け取る通信(fetch) を結びつける
             signal: controller.signal,
           },
         );
 
-        // APIから返ってきたJSONを読み取る
+        // # APIから返ってきたJSONを読み取る
         const responseData: GetDiagnosisHistoryDetailResponse = await response.json();
 
-        // 履歴詳細データ取得が不要の状態の場合(認証変更・診断ID変更・画面離脱)は、結果を採用しない。
-        // - 古い認証状態・診断・質問に対する結果は採用しない。
+        // # 診断履歴詳細データ取得 が 不要の状態の場合(認証変更・診断ID変更・画面離脱)は、現在の取得結果 を表示しない。
+        // - 古い認証状態・診断・質問に対する結果は 採用しない・表示しない。
         if (!isActive) {
           return;
         }
 
-        // API処理がエラーの場合の処理
+        // # API処理がエラーの場合の処理
         // - success: false を確認すると、エラーレスポンス型に絞り込まれる。
         // - JSON全体の形式を検証する仕組みではない。
-        // response.json() に型を付けるだけで、すべての項目が実行時に保証されるわけではない
-
+        // - response.json() に型を付けるだけで、すべての項目が実行時に保証されるわけではない
         if (!responseData.success) {
           const errorData: ApiErrorResponse = responseData;
 
@@ -357,25 +392,26 @@ export default function HistoryDetailPage() {
           );
         }
 
-        // HTTP処理がエラーの場合の処理
+        // # HTTP処理がエラーの場合の処理
         if (!response.ok) {
           throw new Error("履歴詳細の取得に失敗しました")
         }
 
-        // API処理(responseData.success) と HTTP処理 の成功を確認済みなので setResultState の data: には成功データ(responseData)だけ入る
-        // - 取得成功した 履歴詳細データ を 指定した取得条件(requestKey) と一緒に保存する
+        // # API処理(responseData.success) と HTTP処理 の成功を確認済みなので setResultState の `data` には成功データ(responseData)だけ入る
+        // - 取得成功した 診断履歴詳細データ を 指定した取得条件(requestKey) と一緒に保存する
         setResultState({
           key: requestKey,
           data: responseData,
           errorMessage: "",
         });
       } catch (error) {
-        // 認証変更・診断ID変更・画面離脱 により 履歴詳細データ取得 が不要になった場合の、
+        // # 認証変更・診断ID変更・画面離脱 により 診断履歴詳細データ取得 が不要になった場合の、
         // 古い処理のエラー や 通信中止についてのエラーは 画面に表示しない。
         if (!isActive || controller.signal.aborted) {
           return;
         }
 
+        // # 診断履歴詳細データ取得失敗として state に保存する。
         setResultState({
           key: requestKey,
           data: null,
@@ -384,16 +420,16 @@ export default function HistoryDetailPage() {
       }
     };
 
-    // 関数 fetchHistoryDetail() を実行
-    // - 実行した関数が返す値(Promise)をここでは使用しない
-    // - fetchHistoryDetail は async関数なので、呼び出すとPromise を返す
-    // - 取得結果は関数の戻り値から受け取らず、関数内の setResultState() で保存しています。
+    // # 関数 `fetchHistoryDetail()` を実行
+    // - 実行した関数が返す値(`Promise`) をここでは使用しない
+    // - `fetchHistoryDetail` は async関数なので、呼び出すと `Promise` を返す
+    // - 取得結果は関数の戻り値から受け取らず、関数内の `setResultState()` で保存しています。
     // そのため、呼び出し元では戻り値を使わない。
 
-    // void
+    // # void
     // - void は式を評価し、その式全体の値を undefined にします。
 
-    // void は、以下の処理は行わない。
+    // # void は、以下の処理は行わない。
     // - エラーを処理する。
     // - 通信を中止する。
     // - 処理が終わるまで待つ。
@@ -401,60 +437,57 @@ export default function HistoryDetailPage() {
     void fetchHistoryDetail();
 
 
-    // 条件変更による再実行前 または 画面離脱時 に古い取得を無効にする
-    // - 以下の return () => {...} は、依存値の変更による再実行前、または画面離脱時に実行する
-    // - 診断結果詳細のデータ取得 の通信が不要になるため中止する
+    // # 取得条件変更による再実行前 or 画面離脱時 に古い取得結果を無効にする
+    // - 以下の return () => {...} は、依存値の変更による再実行前 or 画面離脱時 に実行する
+    // - 診断履歴詳細のデータ取得 の通信が不要になるため中止する
     // 通信の成功・失敗だけを理由に実行する処理ではない
     // - 依存値(データの 取得が完了 or 取得失敗 or 取得中にページ遷移 or 取得中にページを閉じた など)の変更による履歴詳細データ取得再実行前、アンマウント時に古いデータ取得・通信処理 無効処理
     // - 古い処理による state 更新を防ぎ、通信中なら中止する
     // - 通信の成功・失敗だけを理由に実行される処理ではない
     return () => {
 
-      // 古い処理が、画面の state を更新しないようにする
+      // # 古い処理が、画面の state を更新しないようにする
       isActive = false;
 
-      // まだ通信中なら不要になるため通信を中止する
-      // - 対応する fetch や レスポンス本文の読み取りを中止できる
-      // - signal を fetch へ渡さなければ、そのcontroller でこの fetch を中止できない
+      // # まだ通信中なら不要になるため通信を中止する
+      // - 対応する `fetch` や レスポンス本文の読み取りを中止できる
+      // - `signal` を `fetch` へ渡さなければ、そのcontroller でこの `fetch` を中止できない
       controller.abort();
 
     };
   }, [diagnosisId, token, isSessionLoading, requestKey]);
 
 
-  // 認証確認完了後、未ログインの場合の処理
-  // - 未ログインの場合の遷移は、履歴詳細データ取得とは分けて行う
+  // # 認証確認完了後、認証状態が 未ログイン状態に変更の場合の処理
+  // - 未ログインの場合の遷移は、診断履歴詳細データ取得とは分けて行う
+  // # 依存値が変更される度実行する処理
   useEffect(() => {
-    // 認証確認後、未ログインならログインページへ遷移する
+    // # 認証確認後、未ログインならログインページへ遷移する
     if (!isSessionLoading && !token) {
       router.replace("/login");
     }
   }, [isSessionLoading, token, router]);
 
-  // ログイン状態確認中 or 未ログイン or 履歴詳細取得中 の場合の表示
 
-  // isSessionLoading
-  // - Supabase認証確認中
+  // # Supabase にて 認証状態確認中の表示
   if (isSessionLoading) {
     return <PageLoading />;
   }
 
-  // !token
-  // - 未ログイン
-  // - ページ遷移完了するまでの間、履歴詳細を表示しない
+  // # 認証状態が未ログイン状態の表示
+  // - ページ遷移完了するまでの間、診断履歴詳細 を表示しない
   if (!token) {
     return (
       <PageLoading message="ログインページへ移動しています..." />
     );
   }
 
-  // isLoading
-  // - 履歴詳細API取得中
+  // # 診断履歴詳細API による診断履歴詳細データ取得中の状態の表示
   if (isLoading) {
     return <PageLoading />
   }
 
-  // API取得エラー・診断ID不足・データなし の場合のエラーメッセージ表示
+  // # 診断履歴詳細データ取得処理の結果が API取得エラー・診断履歴詳細データ無し・診断ID不足 の場合のエラーメッセージ表示
   if (errorMessage || !historyDetail) {
     return (
       <main className="mx-auto w-full max-w-4xl space-y-4 px-4 py-8 sm:px-6 sm:py-10">
@@ -472,7 +505,7 @@ export default function HistoryDetailPage() {
           {errorMessage || "履歴詳細が見つかりません。"}
         </ErrorMessage>
 
-        {/* API 処理ではなく、行き先が固定された通常のページ移動のため、<LinkButton></LinkButton> で遷移する */}
+        {/* # API 処理ではなく、行き先が固定された通常のページ遷移のため、`<LinkButton>...</LinkButton>` で遷移する */}
         <nav aria-label="履歴詳細エラー時の移動">
           <LinkButton href="/history" variant="text">
             履歴一覧へ戻る
@@ -483,20 +516,20 @@ export default function HistoryDetailPage() {
   }
 
   
-  // APIから来るデータ(nutrientScores)をチャート用のデータ形(ranking 形式)に変換
-  // - nutrientId はそのまま SafeRadarChart に渡す。
-  // - nutrient はそのまま SafeRadarChart に渡す。
-  // - item.score を ranking.score として、SafeRadarChart に渡す。
+  // # APIから返ってくるデータの中から 各栄養素のscore(nutrientScores) を チャート(SafeRadarChart.tsx)で使用・表示するためのデータ形(ranking 形式) に変換
+  // - `nutrientId` はそのまま `SafeRadarChart` に渡す。
+  // - `nutrient` はそのまま `SafeRadarChart` に渡す。
+  // - `item.score` を `ranking.score` として、`SafeRadarChart` に渡す。
 
-  // - 変換の流れ
+  // # 各栄養素のscore(`nutrientScores`) を チャートで使用・表示用に変換する流れ
 
-  // APIの nutrientScores
-  // nutrientScores[].score
+  // APIから返ってくる nutrientScores
+  // `nutrientScores[].score`
   // ↓
-  // チャート用 ranking のために、item.score を ranking[].score に変換
-  // ranking[].score
+  // チャート用 `ranking` のために、`item.score` を `ranking[].score` に変換
+  // `ranking[].score`
   // ↓
-  // SafeRadarChartに ranking を渡す
+  // チャート(SafeRadarChart.tsx) に `ranking` を渡す
 
   const ranking = historyDetail.nutrientScores.map((item) => ({
     nutrientId: item.nutrientId,
@@ -505,8 +538,11 @@ export default function HistoryDetailPage() {
   }));
 
 
+
+  // # 診断履歴詳細 画面表示
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+      {/* # 診断履歴詳細ページ専用ヘッダー */}
       <header>
         <p className="text-sm font-medium text-muted">
           診断履歴
@@ -522,15 +558,16 @@ export default function HistoryDetailPage() {
       </header>
 
       <div className="mt-6">
-        {/* 日付表示 */}
+        {/* # 日付表示 */}
         <p className="text-sm text-muted">
           診断日
         </p>
 
-        {/* API側から toISOString() で文字列で返ってくるので new Date(...) で日本語の日付表示に変換 */}
+        {/* # 診断日 画面表示 */}
         {/*
-          time を使う理由
-          - 画面には日本語の日付を表示しつつ、HTML上では「これは日時を表している」と伝えられる。
+          # API側から `toISOString()` により文字列で返ってくるので `new Date(...)` で日本語の日付表示に変換
+          # time を使う理由
+          - 画面には日本語の日付を表示しつつ、HTML上では「これは日時を表している」と伝えられるため
          */}
         <time
           dateTime={historyDetail.createdAt}
@@ -540,14 +577,14 @@ export default function HistoryDetailPage() {
         </time>
       </div>
 
-      {/* 栄養素スコアチャート */}
+      {/* # 栄養素スコアチャート 画面表示 */}
       {/*
-        section と Card は役割が違うため、section の内側へ Card を配置する
+        # `section` と `Card` は役割が違うため、`section` の内側へ `Card` を配置する
 
         section
-        - 内容の意味を表す
+        - 内容の意味を表す役割
         Card
-        - 見た目を表す
+        - 見た目を表す役割
       */}
       <section
         className="mt-8"
@@ -571,7 +608,8 @@ export default function HistoryDetailPage() {
         </Card>
       </section>
 
-      {/* 全栄養素のスコアを1件ずつ表示 */}
+      {/* # 各栄養素スコア 表示 */}
+      {/* # 各栄養素 スコアを1件ずつ表示 */}
       <section
         className="mt-6"
         aria-labelledby="nutrient-scores-heading"
@@ -616,7 +654,7 @@ export default function HistoryDetailPage() {
       </section>
 
 
-      {/* 満たせている栄養素 上位3件 */}
+      {/* # 満たせている栄養素 上位3件 画面表示 */}
       <section
         className="mt-6"
         aria-labelledby="top-nutrients-heading"
@@ -652,7 +690,7 @@ export default function HistoryDetailPage() {
                     </span>
 
                     {/*
-                      min-w-0
+                      # min-w-0
                       - 栄養素名が長い場合に、右側のスコアを画面外へ押し出さないため
                       - 320px表示 に対応するため
                     */}
@@ -672,7 +710,7 @@ export default function HistoryDetailPage() {
       </section>
 
 
-      {/* 不足傾向の栄養素 下位3件 */}
+      {/* # 不足傾向の栄養素 下位3件 画面表示 */}
       <section
         className="mt-6"
         aria-labelledby="low-nutrients-heading"
@@ -727,10 +765,8 @@ export default function HistoryDetailPage() {
         </Card>
       </section>
 
-      {/*
-        各栄養素の前回との差分表示
-        - API側、正確には buildScoreDifference.ts 側で作った diffLabel を受け取り、表示している
-      */}
+      {/* # 各栄養素の 前回との差分 画面表示 */}
+      {/* # API側、正確には `buildScoreDifference.ts` 側で作成した `diffLabel` を受け取り、表示している */}
       <section
         className="mt-6"
         aria-labelledby="score-differences-heading"
@@ -780,16 +816,20 @@ export default function HistoryDetailPage() {
         </Card>
       </section>
 
+      {/* # 診断履歴詳細ページ から 次のページ遷移 の 各導線配置 */}
       {/*  
-        LinkButton でページ遷移を可能にする
+        # LinkButton で ページ遷移を可能にする
         - あらかじめ行き先が決まっている通常ページ移動のため LinkButton を使用する
       */}
       <nav
         aria-label="履歴詳細の移動"
         className="mt-10 flex flex-col gap-3 sm:flex-row"
       >
-        {/* 履歴一覧へ遷移できる導線(<LinkButton>...</LinkButton>) を置く */}
-        {/* primary: 主ボタン */}
+        {/* # 履歴一覧ページへの遷移ボタン 配置 */}
+        {/*
+          # 履歴一覧ページへ遷移できる導線(<LinkButton>...</LinkButton>) を配置
+          - primary: 主ボタン
+        */}
         <LinkButton
           href="/history"
           className="w-full sm:w-auto"
@@ -797,8 +837,11 @@ export default function HistoryDetailPage() {
           履歴一覧へ戻る
         </LinkButton>
 
-        {/* マイページへの遷移できる導線(<LinkButton>...</LinkButton>) を置く */}
-        {/* secondary: 副ボタン */}
+        {/* # マイページへの遷移ボタン 配置 */}
+        {/*
+          # マイページへの遷移できる導線(<LinkButton>...</LinkButton>) を配置
+          - secondary: 副ボタン
+        */}
         <LinkButton
           href="/mypage"
           variant="secondary"

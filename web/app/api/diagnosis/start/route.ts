@@ -1,12 +1,12 @@
 // web/app/api/diagnosis/start/route.ts
 
 
-// 全体の概要
-// - 診断を開始するためのAPI
+// 【全体の概要】
+// # 診断を開始するためのAPI
 
-// - ログイン中ユーザーの token を検証し、本人用の Diagnosis レコードを新しく作成して diagnosisId を返すAPI
+// # ログイン中ユーザーの token を検証し、本人用の Diagnosis レコードを新しく作成して diagnosisId を返すAPI
 
-// - フロント(`web/app/diagnosis/start/StartButton.tsx`)からのリクエストを受け取り、Supabase の access_tokenを使用して認証されたユーザーを確認し、
+// # フロント(`web/app/diagnosis/start/StartButton.tsx`)からのリクエストを受け取り、Supabase の access_tokenを使用して認証されたユーザーを確認し、
 // その認証済みユーザーの user.id を使い、Prisma の User テーブルに同じ id の User が存在するのか確認し、なければ作成する、
 // そのユーザーに紐づく新しい診断レコード(Diagnosis)をPrismaを使用してデータベースに作成し、フロント(`web/app/diagnosis/start/StartButton.tsx`)に診断ID(diagnosisId)をフロントに返す。
 
@@ -14,34 +14,34 @@
 
 
 
-// このAPIの役割
-// - getAuthenticatedUser(request) で認証する
-// - getAuthenticatedUser(request) で Authorization token を検証し、ログイン中ユーザーを取得する
-// - token が不正、または未ログインの場合は 401 を返す
-// - Supabase Auth から取得した user.id を使う
-// - Prisma の User テーブルに同じ id の User がなければ作成する
-// - tokenが存在し、Userが存在する状態でDiagnosisを1件作成する(Prismaを使用して、認証されたユーザーに関連付けられた新しい診断レコードをデータベースに作成する)
-// - diagnosisIdを返す(作成された診断レコードのIDをフロント(`web/app/diagnosis/start/StartButton.tsx`)に返す)
+// 【役割】
+// # getAuthenticatedUser(request) で認証する
+// # getAuthenticatedUser(request) で Authorization token を検証し、ログイン中ユーザーを取得する
+// # token が不正、または未ログインの場合は 401 を返す
+// # Supabase Auth から取得した user.id を使う
+// # Prisma の User テーブルに同じ id の User がなければ作成する
+// # tokenが存在し、Userが存在する状態でDiagnosisを1件作成する(Prismaを使用して、認証されたユーザーに関連付けられた新しい診断レコードをデータベースに作成する)
+// # diagnosisIdを返す(作成された診断レコードのIDをフロント(`web/app/diagnosis/start/StartButton.tsx`)に返す)
 
 
 
 
 
-// ポイント
-// - `web/app/api/diagnosis/start/route.ts` は認可に使う diagnosisId を作成する段階なので、
+// 【ポイント】
+// # `web/app/api/diagnosis/start/route.ts` は認可に使う diagnosisId を作成する段階なので、
 // 既存の diagnosisId に対する認可チェックは行わない
 // ただし、誰でも作成できてはいけないため、認証は必須
-// - 認証済みの userId を使って Diagnosis を作成することで、他人の userId で診断を作成できないようにしている
-// - 回答保存はしない
-// - DiagnosisAnswerはまだ作らない
-// - 診断スコアはまだ作らない
-// - userIdをbodyから受け取らない(サーバー側でSupabaseから取得するため)
+// # 認証済みの userId を使って Diagnosis を作成することで、他人の userId で診断を作成できないようにしている
+// # 回答保存はしない
+// # DiagnosisAnswerはまだ作らない
+// # 診断スコアはまだ作らない
+// # userIdをbodyから受け取らない(サーバー側でSupabaseから取得するため)
 
 
 
 
 
-// - このファイル内の流れ
+// 【このファイル内の流れ】
 
 // `web/app/diagnosis/start/page.tsx`
 //   ↓
@@ -89,7 +89,7 @@
 
 
 
-// - 全体の流れ
+// 【全体の流れ】
 
 // `web/app/diagnosis/start/page.tsx`
 // ↓
@@ -136,10 +136,10 @@ export async function POST(request: NextRequest) {
   try {
     // ------------------------------------------認証チェック---------------------------------------------
 
-    // 共通の認証処理を呼び出し、実行
+    // # 共通の認証処理を呼び出し、実行
     const authResult = await getAuthenticatedUser(request);
 
-    // ログインしていない・token が不正・token が期限切れ の場合の処理
+    // # ログインしていない・token が不正・token が期限切れ の場合の処理
     if (authResult.error) {
       const responseBody: StartDiagnosisResponse = {
         success: false,
@@ -149,15 +149,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 401 });
     }
 
-    // ここまで来た場合、ログイン中ユーザーであることが確定する
-    // 以降、 user.id を使用可能
+    // # ここまで来た場合、ログイン中ユーザーであることが確定する
+    // - 以降、 user.id を使用可能
     const user = authResult.user;
     // ------------------------------------------------ユーザー種別判定-------------------------------------------------
-    // 検証済みユーザー情報から種別を判定する
+    // # 検証済みユーザー情報から種別を判定する
     const isMember = user.is_anonymous === false;
     const isGuest = user.is_anonymous === true;
 
-    // ユーザー種別が不明なまま診断を作成しない
+    // # ユーザー種別が不明なまま診断を作成しない
     if (!isMember && !isGuest) {
       const responseBody: StartDiagnosisResponse = {
         success: false,
@@ -167,12 +167,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(responseBody, { status: 403 });
     }
 
-    // DiagnosisテーブルにDiagnosisを1件作成
+    // # DiagnosisテーブルにDiagnosisを1件作成
     // - Diagnosis 作成時にログイン中ユーザーへ紐付ける
     // - Supabaseから取得した user.id を使用して、この診断をログイン中ユーザー本人の診断として作成
     // - Diagnosis を作成する時に、User がいれば接続し、なければ User も作成する
 
-    // `user: { connectOrCreate: {...} }`
+    // # `user: { connectOrCreate: {...} }`
     // - ユーザーとの紐付けを担当している
     // - Prisma の User テーブルに、Supabase Auth の user.id と同じ User が存在するようにする
     // すでに、User テーブルに今回と同じ user.id の User が存在すれば、接続し、その User を使用する
@@ -180,7 +180,7 @@ export async function POST(request: NextRequest) {
     // - Supabase Auth にはユーザーがいても、Prisma 側の User テーブルに存在しない場合を防ぐため
 
 
-    // 診断作成 と ゲストの今回の診断ID更新を $transaction で一緒に実行し、確定させる
+    // # 診断作成 と ゲストの今回の診断ID更新を $transaction で一緒に実行し、確定させる
     const diagnosis = await prisma.$transaction(async (tx) => {
       // 新しい診断を、認証済みユーザー本人に紐づけて作成
       const createdDiagnosis = await tx.diagnosis.create({
@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
         select: { id: true },
       });
 
-      // ゲストの場合だけ、結果閲覧を許可する診断IDを切り替える
+      // # ゲストの場合だけ、結果閲覧を許可する診断IDを切り替える
       if (isGuest) {
         await tx.user.update({
           where: { id: user.id },
@@ -212,7 +212,7 @@ export async function POST(request: NextRequest) {
     });
 
 
-    // 成功レスポンス
+    // # 成功レスポンス
     // - 作成した diagnosisId をStartDiagnosisResponseの共通の型でStartButton.tsxに返す
     const responseBody: StartDiagnosisResponse = {
       success: true,
@@ -220,7 +220,7 @@ export async function POST(request: NextRequest) {
     };
     return NextResponse.json(responseBody, { status: 201 });
   } catch (error) {
-    // 失敗レスポンス
+    // # 失敗レスポンス
     // - StartDiagnosisResponseの共通の型で返す
     console.error("Failed to start diagnosis:", error);
 

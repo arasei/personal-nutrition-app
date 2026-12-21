@@ -1,36 +1,91 @@
 // web/prisma/seed.ts
 
-// 全体の概要
-// - 指定した DB の設計図・完成図 を書いているファイル
-
-// 現在、seed で扱う DB の設計・完成図 の内容
-// - Nutrient
-// - DiagnosisQuestion
-// - NutrientRecommendation
-// - Ingredient
-// - IngredientNutrient
-// - Recipe
-// - RecipeIngredient
 
 
-// ポイント
-// - seedは、このDBはこういう状態であるべきという完成図の役割
-// - アプリを動かすために必要な固定マスターを登録する
-// - seed は何度実行しても壊れない構成にする
-// - update: {...} では seed内容の変更が DB に反映されない
-// upsert が内部で行なっていること
+// 【全体の概要】
+// # 診断質問・栄養素・提案マスタを投入するスクリプトファイル
+// - 箱の中身を用意する。
+// - 指定した DB の設計図・完成図 を書いている
 
+
+// 【役割】
+// # 入口・入力
+// スクリプト内の固定配列を入力とし、専用のPrismaClientでDBへ書き込む。
+// 栄養素、質問、提案文、食品、料理、それぞれの関連を持つ。
+
+// # 処理順序
+// - `main()` で、栄養素 → 食品 → 料理 → 食品と栄養素 → 料理と食品 → 料理と栄養素 → 質問 → 提案文のupsertを配列トランザクションに渡す。
+// - IDや複合一意キーで既存項目を更新し、なければ作成する。
+
+// # 登録・更新の規則
+// - 質問の文章・順番・栄養素、食品や料理の名前、提案文の説明と順番などを更新する。
+// - 提案文の照合キーは栄養素・type・titleの組。
+// - 配列から削除した項目をDBから削除する処理はなく、タイトル変更時には旧項目が残り得る。
+
+// # 終了処理
+// - 完了時は投入件数をログ表示する。
+// - 失敗時はエラーを出し `process.exitCode=1`、最後にDB接続を切断する。
+// - 対象DBは実行時の接続設定で決まる。
+
+// # 関連・データの扱い
+// - 回答APIは質問と栄養素の対応を、結果APIは提案・食品・料理との対応を参照する。
+// - `dailyStandard` はマスタ値として保存されるが、現在の回答スコアの計算式は回答平均を使う。
+// - ここに保存された栄養関連の文言・数値の妥当性は、本書のコード読解では検証していない。
+
+
+
+// 【現在、seed で扱う DB の設計・完成図 の内容】
+// # Nutrient
+// # DiagnosisQuestion
+// # NutrientRecommendation
+// # Ingredient
+// # IngredientNutrient
+// # Recipe
+// # RecipeIngredient
+
+
+// 【ポイント】
+// # seedは、このDBはこういう状態であるべきという完成図の役割
+
+// # アプリで使用し、動かすために必要な 初期データ・固定マスターデータ を DBへ登録・更新するファイル
+
+// # seed は何度実行しても壊れない構成にする
+
+
+// # schema.prisma ： DBに保存するデータの構造や関連を定義する。
+// # seed.ts ： 定義された構造に対して、栄養素・診断質問・提案などのデータを登録する。
+
+
+// 【upsert について】
+// # where
+// - 対象のデータを特定する。
+
+// # update
+// - 対象データが存在する場合の更新内容を指定する。
+
+// # create
+// - 対象データが存在しない場合の登録内容を指定する。
+
+// # `update: {}` の場合
+// - 既存データに対する更新項目を指定していない。
+
+// # `update: {...}` の場合
+// - 指定した項目を既存データに反映する。
+// - upsert で既存レコードが見つかると、update に指定した項目が更新される流れ
+// # update: {...} では seed内容の変更が DB に反映されない
+
+// # upsert が内部で以下を行なう
 // where条件で検索
 // ↓
 // 既存レコードがある？
 // ├─ Yes → update
 // └─ No  → create
 
-// - 空配列でも型は明示する必要がある
-// - Prismaのリレーションフィールド名はcamelCaseが適している
+// # 空配列でも型は明示する必要がある
+// # Prismaのリレーションフィールド名はcamelCaseが適している
 
 
-// このファイル内の流れ
+// 【このファイル内の流れ】
 // seed.ts
 //   │
 //   ├─ nutrients[]
@@ -102,29 +157,31 @@
 
 
 
-// PrismaでDBを操作するためのクラスを読み込む
+// # PrismaでDBを操作するためのクラスを読み込む
 import {
   PrismaClient,
   RecommendationType,
 } from "@prisma/client";
 
 
-// DB操作するための入り口のオブジェクト作成
+// # DB操作するための入り口のオブジェクト作成
 const prisma = new PrismaClient();
 
 
 // =====================================================================================================================
-// 栄養素マスター
-// - 1件の栄養素に対して、名前と単位と目安量 を登録
-// 1件の栄養素ID(nutrients.id) に対して 名前(name)と単位(unit)と目安量(dailyStandard) を紐付け
+// 【栄養素マスター】
+// # 1件の栄養素に対して、名前と単位と目安量 を登録
+// - 1件の栄養素ID(nutrients.id) に対して 名前(name)と単位(unit)と目安量(dailyStandard) を紐付け
 
-// - seed を実行すると、この配列の内容を DB に登録する
-// - unit は 単位
-// - dailyStandard は目安値
+// # seed を実行すると、この配列の内容を DB に登録する
+
+// # unit は 単位
+
+// # dailyStandard は目安値
 
 
 
-// 栄養素のデータ を追加
+// ### 栄養素のデータ を追加
 const nutrients = [
   {
     id:"protein",
@@ -178,20 +235,24 @@ const nutrients = [
 
 
 // =====================================================================================================================
-// 診断質問マスター
-// - 1件の質問ごとに 栄養素 と表示順 を 紐付け
-// 1件の質問ID(diagnosisQuestions.id)に対して 栄養素ID(nutrientId)1件 と表示順(order) を紐付けている
+// 【診断質問マスター】
+// # 1件の質問ごとに 栄養素 と表示順 を 紐付け
+// - 1件の質問ID(diagnosisQuestions.id)に対して 栄養素ID(nutrientId)1件 と 表示順(order) を紐付けている
 
 
-// - 診断画面に表示する固定質問を定義
-// - DBロジックとデータを分離、後から質問を足すだけの仕様
-// - order: 質問の順番であり識別するための値ではない、表示順
-// - 外部キーは不変である必要がある。
-// - diagnosisQuestionsに外部キーとしてidを作成。
+// # 診断画面に表示する固定質問を定義
+
+// # DBロジックとデータを分離、後から質問を足すだけの仕様
+
+// # order: 質問の順番であり識別するための値ではない、表示順
+
+// # 外部キーは不変である必要がある。
+
+// # diagnosisQuestionsに外部キーとしてidを作成。
 
 
 
-// 診断質問 のデータを追加
+// ### 診断質問 のデータを追加
 const diagnosisQuestions = [
   {
     id: "question_1",
@@ -258,43 +319,50 @@ const diagnosisQuestions = [
 
 
 // =====================================================================================================================
-// 食品・行動提案 × 栄養素 マスター
-// - 不足表示する栄養素ごとに、食品提案 と 行動提案 を紐付け
-// 不足表示する栄養素(nutrientRecommendations.nutrientId)1件に対して、食品提案2つ(type FOOD)・行動提案1つ(type ACTION) と 見出し(title) と 補足情報(description) と 順番(sortOrder)
-// を紐付け
+// 【食品・行動提案 × 栄養素 マスター】
+// # 不足表示する栄養素ごとに、食品提案 と 行動提案 を紐付け
+// - 不足表示する栄養素(nutrientRecommendations.nutrientId)1件に対して、
+// 食品提案2つ(type FOOD)・行動提案1つ(type ACTION) と 見出し(title) と 補足情報(description) と 順番(sortOrder) を紐付け
 
-// - score が 49点以下の栄養素のみ提案する
-// - 最大3栄養素表示
-// - 医療診断のような断定はしない
-// - 「食生活を見直すヒント」を表示する
+// # score が 49点以下の栄養素のみ提案する
 
+// # 最大3栄養素表示
 
-// 現在の件数
+// # 医療診断のような断定はしない
+
+// # 「食生活を見直すヒント」を表示する
+
+// # 現在の合計件数
 // - 栄養素8件
 // - 質問10件
 // - 提案24件
 
-// nutrientId
+
+// # nutrientId
 // - どの栄養素に対する提案なのかを指定する
 // - 各8栄養素
 // - Nutrient.id と一致する値であることが必須
-// type
+
+// # type
 // - 食品提案 or 行動提案 なのかを指定する
 // - FOOD / ACTION (食品提案 と 行動提案) の2つ存在する
 // - 生成済みの enum を使用することで入力ミスを防ぐ
-// title
+
+// # title
 // - 結果画面で一目で意味がわかる短い見出し
 // - 何をすると良いかを伝える
-// description
+
+// # description
 // - title だけでは説明できない補足情報
 // - どのように取り入れると良いかを伝える
 // - 医療的に断定しない文章
-// sortOrder
+
+// # sortOrder
 // - 同じ栄養素・同じ種類の提案をする場合の表示する順番を指定
 // - FOOD は 1・2 ACTION は 1
 
 
-// 食品・行動提案 × 栄養素 マスター の型を定義
+// ### 食品・行動提案 × 栄養素 マスター の型を定義
 type NutrientRecommendationSeed = {
   nutrientId: string;
   type: RecommendationType;
@@ -305,9 +373,9 @@ type NutrientRecommendationSeed = {
 
 
 
-// 食品・行動提案 × 栄養素 データを追加
+// ### 食品・行動提案 × 栄養素 データを追加
 const nutrientRecommendations: NutrientRecommendationSeed[] = [
-  // タンパク質
+  // # タンパク質
   {
     nutrientId: "protein",
     type: RecommendationType.FOOD,
@@ -329,7 +397,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "主食だけで済ませず、毎食たんぱく質を含む食品を取り入れられるか振り返ってみましょう。無理のない範囲で続けられる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // 食物繊維
+  // # 食物繊維
   {
     nutrientId: "fiber",
     type: RecommendationType.FOOD,
@@ -351,7 +419,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "食事では野菜から食べ始められるか振り返ってみましょう。無理のない範囲で続けられる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // ビタミンB
+  // # ビタミンB
   {
     nutrientId: "vitaminB",
     type: RecommendationType.FOOD,
@@ -373,7 +441,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "主食だけで済ませる日がないか振り返ってみましょう。無理のない範囲でおかずを組み合わせる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // omega3(オメガ3脂肪酸)
+  // # omega3(オメガ3脂肪酸)
   {
     nutrientId: "omega3",
     type: RecommendationType.FOOD,
@@ -395,7 +463,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "魚料理を選ぶ日を作れるか振り返ってみましょう。無理のない範囲で続けられる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // vitaminC(ビタミンC)
+  // # vitaminC(ビタミンC)
   {
     nutrientId: "vitaminC",
     type: RecommendationType.FOOD,
@@ -417,7 +485,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "毎日の食事で果物や野菜を取り入れられるか振り返ってみましょう。無理のない範囲で続けられる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // water(水分)
+  // # water(水分)
   {
     nutrientId: "water",
     type: RecommendationType.FOOD,
@@ -439,7 +507,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "こまめな水分補給ができているか振り返ってみましょう。無理のない範囲で続けられる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // vitaminD(ビタミンD)
+  // # vitaminD(ビタミンD)
   {
     nutrientId: "vitaminD",
     type: RecommendationType.FOOD,
@@ -461,7 +529,7 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
     description: "日光を浴びる時間を作れるか生活習慣を振り返ってみましょう。無理のない範囲で続けられる方法を探してみましょう。",
     sortOrder: 1,
   },
-  // iron(鉄)
+  // # iron(鉄)
   {
     nutrientId: "iron",
     type: RecommendationType.FOOD,
@@ -487,26 +555,26 @@ const nutrientRecommendations: NutrientRecommendationSeed[] = [
 
 
 // =====================================================================================================================
-// 食品マスター
-// - 食品ごとに 表示名 と 分類 を紐付け
-// 食品ID(Ingredient.id)1件に対して 表示名(name) と 分類(category) を紐付けている
+// 【食品マスター】
+// # 食品ごとに 表示名 と 分類 を紐付け
+// - 食品ID(Ingredient.id)1件に対して 表示名(name) と 分類(category) を紐付けている
 
-// id: "..."
-// - DB内部で食品を特定するための固有のID
+// # id: "..."
+// - DB内部で食材を特定するための固有のID
 // - 現在のschema では、"id String @id @default(cuid())" のため ID を省略すると毎回自動生成される。
 // 自動生成ID だけに頼ると、後の "IngredientNutrient" や "RecipeIngredient" で参照しづらくなる。
 // - 固有ID として使用することで別の配列からでもそのまま固有ID を使用可能にする。
 
-// name: "..."
+// # name: "..."
 // - 画面に表示する食品名
 // - ingredients.name には、@unique が付いているため、同じ食品名を重複登録できない。
 
-// category: "..."
+// # category: "..."
 // - 食品の分類
 // - 将来的に、肉類だけ表示・魚介類だけ表示・野菜類だけ表示 という絞り込みに使用可能。
 
 
-// 食品マスターの型を定義
+// ### 食品マスターの型を定義
 type IngredientSeed = {
   id: string;
   name: string;
@@ -515,7 +583,7 @@ type IngredientSeed = {
 
 
 
-// 食品データ を追加
+// ### 食品データ を追加
 const ingredients: IngredientSeed[] = [
   {
     id: "ingredient_chicken_breast",
@@ -648,10 +716,11 @@ const ingredients: IngredientSeed[] = [
 
 
 // =====================================================================================================================
-// 食品×栄養素 マスタ
-// - 1件の 食品×1件の栄養素 を紐付け
+// 【食品×栄養素 マスター】
+// # 1件の 食品×1件の栄養素 を紐付け
 // 1件の 食品ID(ingredientId) に対して、1件の栄養素ID(nutrientId)紐付けている。
-// - 同じ食品に違う栄養素名の組み合わせも登録している。
+
+// # 同じ食品に違う栄養素名の組み合わせも登録している。
 // 食品に対して含まれている栄養素が1つだけではない食品が存在するため
 // 例.
 // 鮭は3回追加している
@@ -660,13 +729,13 @@ const ingredients: IngredientSeed[] = [
 // ingredient_salmon × omega3
 
 
-// ingredientId: 固有の食品ID
-// nutrientId: 栄養素ID
-// approxAmount: 食品100gあたりの栄養量(現在は未登録のため null)
+// # ingredientId: 固有の食品ID
+// # nutrientId: 栄養素ID
+// # approxAmount: 食品100gあたりの栄養量(現在は未登録のため null)
 
 
 
-// 食品×栄養素 マスタ の型を定義
+// ### 食品×栄養素 マスター の型を定義
 type IngredientNutrientSeed = {
   ingredientId: string;
   nutrientId: string;
@@ -675,9 +744,9 @@ type IngredientNutrientSeed = {
 
 
 
-// 食品×栄養素 データを追加
+// ### 食品×栄養素 データを追加
 const ingredientNutrients: IngredientNutrientSeed[] = [
-  // タンパク質
+  // # タンパク質
   {
     ingredientId: "ingredient_chicken_breast",
     nutrientId: "protein",
@@ -703,7 +772,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     nutrientId: "protein",
     approxAmount: null,
   },
-  // 食物繊維
+  // # 食物繊維
   {
     ingredientId: "ingredient_barley",
     nutrientId: "fiber",
@@ -724,7 +793,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     nutrientId: "fiber",
     approxAmount: null,
   },
-  // 鉄
+  // # 鉄
   {
     ingredientId: "ingredient_lean_beef",
     nutrientId: "iron",
@@ -746,7 +815,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     approxAmount: null,
   },
 
-  // ビタミンC
+  // # ビタミンC
   {
     ingredientId: "ingredient_red_bell_pepper",
     nutrientId: "vitaminC",
@@ -768,7 +837,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     approxAmount: null,
   },
 
-  // ビタミンD
+  // # ビタミンD
   {
     ingredientId: "ingredient_salmon",
     nutrientId: "vitaminD",
@@ -790,7 +859,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     approxAmount: null,
   },
 
-  // ビタミンB群
+  // # ビタミンB群
   {
     ingredientId: "ingredient_pork",
     nutrientId: "vitaminB",
@@ -812,7 +881,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     approxAmount: null,
   },
 
-  // オメガ3脂肪酸
+  // # オメガ3脂肪酸
   {
     ingredientId: "ingredient_salmon",
     nutrientId: "omega3",
@@ -834,7 +903,7 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
     approxAmount: null,
   },
 
-  // 水分
+  // # 水分
   {
     ingredientId: "ingredient_water",
     nutrientId: "water",
@@ -859,20 +928,23 @@ const ingredientNutrients: IngredientNutrientSeed[] = [
 
 
 // =====================================================================================================================
-// 料理マスタ
-// - 料理に 表示名 を登録する。
+// 【料理マスタ】
+// # 料理に 表示名 を登録する。
 // 料理ID(recipes.id)1件に、表示名(name) を紐付けている
-// - 診断結果画面で「主な料理」として表示する料理名を登録する
-// - 現在は料理名だけを登録し、管理。
-// - 詳しい作り方は将来のレシピ機能で追加する
 
-// id:
+// # 診断結果画面で「主な料理」として表示する料理名を登録する
+
+// # 現在は料理名だけを登録し、管理。
+
+// # 詳しい作り方は将来のレシピ機能で追加する
+
+// # id: `
 // - DB内部で料理を特定するための固有ID
-// name:
+// # `name: `
 // - 画面に表示するおすすめ料理名
 
 
-// 料理マスタの型を定義
+// ### 料理マスタの型を定義
 // - 料理1件がどの項目を持つかを定義している
 type RecipeSeed = {
   id: string;
@@ -880,7 +952,7 @@ type RecipeSeed = {
 };
 
 
-// 料理データを追加
+// ### 料理データを追加
 const recipes: RecipeSeed[] = [
   {
     id: "recipe_oyakodon",
@@ -961,31 +1033,32 @@ const recipes: RecipeSeed[] = [
 ];
 
 // =====================================================================================================================
-// 料理×食品マスタ
-// - 1件の料理×主要な食品(複数可) を紐付け
+// 【料理×食品マスタ】
+// # 1件の料理×主要な食品(複数可) を紐付け
 // 1件の料理ID(recipeIngredients.recipeId) に対して複数の食品ID(ingredientId) を紐付けている
-// - ここでは、料理 と 食品 の関連だけを管理する。
-// 現在は診断結果で料理を提案するための最小データを登録する
-// 詳しい材料や正確な分量は将来のレシピ機能で追加予定
+
+// # ここでは、料理 と 食品 の関連だけを管理する。
+// - 現在は診断結果で料理を提案するための最小データを登録する
+// - 詳しい材料や正確な分量は将来のレシピ機能で追加予定
 
 
-// recipeId:
+// # recipeId:
 // - 料理マスタで定義した料理ID を使用し、料理を指定するID
-// ingredientId:
+// # ingredientId:
 // - 食品マスタで定義した食品ID を使用し、食品を指定するID
 
 
 
-// 料理×食品・分量マスタ の型 を定義
+// ### 料理×食品・分量マスタ の型 を定義
 type RecipeIngredientSeed = {
   recipeId: string;
   ingredientId: string;
 };
 
 
-// 料理×食品 の 関連データを追加
+// ### 料理×食品 の 関連データを追加
 const recipeIngredients: RecipeIngredientSeed[] = [
-  // 親子丼
+  // # 親子丼
   {
     recipeId: "recipe_oyakodon",
     ingredientId: "ingredient_chicken_breast",
@@ -994,51 +1067,51 @@ const recipeIngredients: RecipeIngredientSeed[] = [
     recipeId: "recipe_oyakodon",
     ingredientId: "ingredient_egg",
   },
-  // 焼き鮭
+  // # 焼き鮭
   {
     recipeId: "recipe_grilled_salmon",
     ingredientId: "ingredient_salmon",
   },
-  // 冷やっこ
+  // # 冷やっこ
   {
     recipeId: "recipe_hiyayakko",
     ingredientId: "ingredient_tofu",
   },
-  // 納豆ご飯
+  // # 納豆ご飯
   {
     recipeId: "recipe_natto_rice",
     ingredientId: "ingredient_natto",
   },
-  // 麦ご飯
+  // # 麦ご飯
   {
     recipeId: "recipe_barley_rice",
     ingredientId: "ingredient_barley"
   },
-  // さつまいものみそ汁
+  // # さつまいものみそ汁
   {
     recipeId: "recipe_sweet_potato_miso_soup",
     ingredientId: "ingredient_sweet_potato",
   },
 
-  // きんぴらごぼう
+  // # きんぴらごぼう
   {
     recipeId: "recipe_kinpira_burdock",
     ingredientId: "ingredient_burdock",
   },
 
-  // あさりのみそ汁
+  // # あさりのみそ汁
   {
     recipeId: "recipe_clam_miso_soup",
     ingredientId: "ingredient_clam",
   },
 
-  // ほうれん草のごまあえ
+  // # ほうれん草のごまあえ
   {
     recipeId: "recipe_spinach_sesame_salad",
     ingredientId: "ingredient_spinach",
   },
 
-  // 牛肉と小松菜のオイスター炒め
+  // # 牛肉と小松菜のオイスター炒め
   {
     recipeId: "recipe_beef_komatsuna_stir_fry",
     ingredientId: "ingredient_lean_beef",
@@ -1048,13 +1121,13 @@ const recipeIngredients: RecipeIngredientSeed[] = [
     ingredientId: "ingredient_komatsuna",
   },
 
-  // ブロッコリーサラダ
+  // # ブロッコリーサラダ
   {
     recipeId: "recipe_broccoli_salad",
     ingredientId: "ingredient_broccoli",
   },
 
-  // 赤パプリカと鶏むね肉のチンジャオロース
+  // # 赤パプリカと鶏むね肉のチンジャオロース
   {
     recipeId: "recipe_bell_pepper_stir_chicken_breast_fry",
     ingredientId: "ingredient_red_bell_pepper",
@@ -1064,7 +1137,7 @@ const recipeIngredients: RecipeIngredientSeed[] = [
     ingredientId: "ingredient_chicken_breast",
   },
 
-  // キウイといちごのフルーツサラダ
+  // # キウイといちごのフルーツサラダ
   {
     recipeId: "recipe_kiwi_strawberry_fruit_salad",
     ingredientId: "ingredient_kiwi",
@@ -1074,13 +1147,13 @@ const recipeIngredients: RecipeIngredientSeed[] = [
     ingredientId: "ingredient_strawberry",
   },
 
-  // 焼きさば
+  // # 焼きさば
   {
     recipeId: "recipe_grilled_mackerel",
     ingredientId: "ingredient_mackerel",
   },
 
-  // 干ししいたけと卵のスープ
+  // # 干ししいたけと卵のスープ
   {
     recipeId: "recipe_dried_shiitake_egg_soup",
     ingredientId: "ingredient_dried_shiitake",
@@ -1090,19 +1163,19 @@ const recipeIngredients: RecipeIngredientSeed[] = [
     ingredientId: "ingredient_egg",
   },
 
-  // 豚のしょうが焼き
+  // # 豚のしょうが焼き
   {
     recipeId: "recipe_pork_ginger",
     ingredientId: "ingredient_pork",
   },
 
-  // いわしの煮付け
+  // # いわしの煮付け
   {
     recipeId: "recipe_sardine_simmer",
     ingredientId: "ingredient_sardine",
   },
 
-  // 野菜スープ
+  // # 野菜スープ
   {
     recipeId: "recipe_vegetable_soup",
     ingredientId: "ingredient_water",
@@ -1116,7 +1189,7 @@ const recipeIngredients: RecipeIngredientSeed[] = [
     ingredientId: "ingredient_broccoli",
   },
 
-  // きゅうりとトマトのサラダ
+  // # きゅうりとトマトのサラダ
   {
     recipeId: "recipe_cucumber_tomato_salad",
     ingredientId: "ingredient_cucumber",
@@ -1133,32 +1206,34 @@ const recipeIngredients: RecipeIngredientSeed[] = [
 
 
 // =====================================================================================================================
-// 料理×栄養素マスタ
+// 【料理×栄養素マスタ】
 
-// 役割
-// - どの料理がどの栄養素のおすすめ料理なのかを管理する
-// - 診断結果画面で「おすすめ料理」を表示するため
-// - 現在は料理と栄養素の関連のみを登録する
+// 【役割】
+// # どの料理がどの栄養素のおすすめ料理なのかを管理する
+
+// # 診断結果画面で「おすすめ料理」を表示するため
+
+// # 現在は料理と栄養素の関連のみを登録する
 
 
-// recipeId:
+// # `recipeId: `
 // - どの料理なのか 識別ID
 // 料理マスタで定義した料理ID を使用し、料理を指定するID
 
-// nutrientId:
+// # `nutrientId: `
 // - どの栄養素なのか 識別ID
 // 栄養素マスタで定義した栄養素ID を使用し、栄養素を指定するID
 
 
-// 料理×栄養素マスタ の型を定義
+// ### 料理×栄養素マスタ の型を定義
 type RecipeNutrientSeed = {
   recipeId: string;
   nutrientId: string;
 };
 
-// 料理×栄養素マスタ の 関連データを追加
+// ### 料理×栄養素マスタ の 関連データを追加
 const recipeNutrients: RecipeNutrientSeed[] = [
-  // タンパク質
+  // # タンパク質
   {
     recipeId: "recipe_oyakodon",
     nutrientId: "protein",
@@ -1175,7 +1250,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     recipeId: "recipe_natto_rice",
     nutrientId: "protein",
   },
-  // 食物繊維
+  // # 食物繊維
   {
     recipeId: "recipe_barley_rice",
     nutrientId: "fiber",
@@ -1192,7 +1267,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     recipeId: "recipe_natto_rice",
     nutrientId: "fiber",
   },
-  // 鉄
+  // # 鉄
   {
     recipeId: "recipe_clam_miso_soup",
     nutrientId: "iron",
@@ -1206,7 +1281,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     nutrientId: "iron",
   },
 
-  // ビタミンC
+  // # ビタミンC
   {
     recipeId: "recipe_broccoli_salad",
     nutrientId: "vitaminC",
@@ -1220,7 +1295,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     nutrientId: "vitaminC",
   },
 
-  // ビタミンD
+  // # ビタミンD
   {
     recipeId: "recipe_grilled_salmon",
     nutrientId: "vitaminD",
@@ -1234,7 +1309,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     nutrientId: "vitaminD",
   },
 
-  // ビタミンB群
+  // # ビタミンB群
   {
     recipeId: "recipe_pork_ginger",
     nutrientId: "vitaminB",
@@ -1252,7 +1327,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     nutrientId: "vitaminB",
   },
 
-  // オメガ3脂肪酸
+  // # オメガ3脂肪酸
   {
     recipeId: "recipe_grilled_salmon",
     nutrientId: "omega3",
@@ -1266,7 +1341,7 @@ const recipeNutrients: RecipeNutrientSeed[] = [
     nutrientId: "omega3",
   },
 
-  // 水分
+  // # 水分
   {
     recipeId: "recipe_vegetable_soup",
     nutrientId: "water",
@@ -1285,21 +1360,26 @@ const recipeNutrients: RecipeNutrientSeed[] = [
 
 
 
-// prisma.$transaction(...)で、途中で1件でも失敗した場合、全部無かったことにする
-// $transactionとは
+// # prisma.$transaction(...)で、途中で1件でも失敗した場合、全部無かったことにする
+
+// # $transactionとは
 // - Prisma の DB処理(Promise)だけ を配列にして受け取る
 // - $transaction(...)内で複数mapを使う時は「...」で初めて展開し出す。
 
-// upsertで「あれば update / なければ create」
-// 何回実行しても壊れない
+// # upsertで「あれば update / なければ create」
+// - 何回実行しても壊れない
 
 
 async function main() {
   await prisma.$transaction([
-    // Nutrient
-    // - 栄養素マスタ
-    // - 栄養素データを1件ずつ DB操作へ変換する
-    // - 同じ栄養素ID(Nutrient.id)が既存レコードにあれば更新(update)、なければ新規作成(create)する
+    // ### `nutrients`
+    // # 栄養素マスター を DB に 登録処理
+    // - 定義した 栄養素マスター(`const nutrients = [{...},{...}]`)
+    // を DB(Prisma) に 登録する処理
+
+    // # 栄養素データを1件ずつ DB操作へ変換する
+
+    // # 同じ栄養素ID(Nutrient.id)が既存レコードにあれば更新(update)、なければ新規作成(create)する
 
     ...nutrients.map ((nutrient) =>
       prisma.nutrient.upsert({
@@ -1316,11 +1396,14 @@ async function main() {
     ),
 
 
+    // ### `ingredients`
+    // # 食品マスター を DB に登録処理
+    // - 定義した 食品マスター(`const ingredients: IngredientSeed[] = [{...},{...}]`)
+    // を DB(Prisma) に 登録する処理
 
-    // Ingredient
-    // - 食材マスタ
-    // - 食材データを1件ずつ DB操作へ変換する
-    // - 同じ食材ID(Ingredient.id)が既存レコードに あれば更新(update)、なければ新規作成(create)する
+    // # 食品データを1件ずつ DB操作へ変換する
+
+    // # 同じ食品ID(Ingredient.id)が既存レコードに あれば更新(update)、なければ新規作成(create)する
     // 同じIngredient.id が存在する？
     // ├─ ある
     // │  └─ name・categoryを更新
@@ -1341,11 +1424,14 @@ async function main() {
     ),
 
 
+    // ### `recipes`
+    // # 料理マスター を DB に登録処理
+    // - 定義した 料理マスター(`const recipes: RecipeSeed[] = [{...},{...}]`)
+    // を DB(Prisma) に登録する処理
 
-    // Recipe
-    // - 料理マスタ
-    // - 料理データを1件ずつDB操作へ変換する
-    // - 同じRecipe.Id が 既存レコードに あれば更新(update)、なければ新規作成(create)する
+    // # 料理データを1件ずつDB操作へ変換する
+
+    // # 同じRecipe.Id が 既存レコードに あれば更新(update)、なければ新規作成(create)する
     // 同じRecipe.idがある？
     //  ├─ ある
     //  │  └─ 料理名(name)を更新
@@ -1368,12 +1454,17 @@ async function main() {
 
 
 
-    // IngredientNutrients
-    // - Ingredient(食材) × Nutrient(栄養素) マスタ
-    // - 食材 × 栄養素 関連データ を1件ずつDB操作へ変換する
-    // - 食材ID(ingredientId) × 栄養素ID (nutrientId) が同じ組み合わせのID(ingredientNutrient.ingredientId_nutrientId)が
+    // ### `ingredientNutrients`
+    // # 食品 × 栄養素 マスター を DB に登録処理
+    // - 定義した 食品(Ingredient) × 栄養素(Nutrient) マスター(`const ingredientNutrients: IngredientNutrientSeed[] = [{...},{...}]`)
+    // を DB(Prisma) に 登録する処理
+
+    // # 食品 × 栄養素 関連データ を1件ずつDB操作へ変換する
+
+    // # 食品ID(ingredientId) × 栄養素ID (nutrientId) が同じ組み合わせのID(ingredientNutrient.ingredientId_nutrientId)が
     // 既存レコードに あれば更新(update)、なければ新規作成(create)する
-    // - @@unique([ingredientId, nutrientId])
+
+    // # @@unique([ingredientId, nutrientId])
     // Schema の複合ユニークキーを使用
 
     ...ingredientNutrients.map((link) =>
@@ -1393,13 +1484,19 @@ async function main() {
 
 
 
-    // RecipeIngredient
-    // - Recipe(料理) × Ingredient(食品) マスタ
-    // - 料理 × 食品 関連データ を1件ずつDB操作へ変換する。
-    // - 同じ recipeId × ingredientId があれば更新(update)、なければ新規作成(create)する
-    // - Schema の複合ユニークキー"@@unique([recipeId, ingredientId])" を利用する
+    // ### `recipeIngredients`
+    // # 料理 × 食品 マスター を DB に登録処理
+    // - 定義した 料理(Recipe) × 食品(Ingredient) マスター(`const recipeIngredients: RecipeIngredientSeed[] = [{...},{...}]`)
+    // を DB(Prisma) に登録する処理
+
+    // # 料理 × 食品 関連データ を1件ずつDB操作へ変換する。
+
+    // # 同じ recipeId × ingredientId があれば更新(update)、なければ新規作成(create)する
+
+    // # Schema の複合ユニークキー"@@unique([recipeId, ingredientId])" を利用する
     // 同じ料理×同じ食品 を重複登録できないようにするため(1度登録した内容(組み合わせ)は登録不可)
-    // - update: {}
+
+    // # update: {}
     // 現在、RecipeIngredient には更新する項目がないため `{}` とする。
     // 識別対象は `recipeId` と `ingredientId` (この2つは複合ユニークキーそのもののため、既存データが見つかった場合、変更不要。)
     // ある
@@ -1423,13 +1520,20 @@ async function main() {
 
 
 
-    // RecipeNutrients
-    // - Recipe(料理) × Nutrient(栄養素) マスタ
-    // - 料理 × 栄養素 関連データ を1件ずつDB操作へ変換する。
-    // - 同じ recipeId × nutrientId があれば更新(update)、なければ新規作成(create)する
-    // - Schema の複合ユニークキー"@@unique([recipeId, nutrientId])" を利用する
-    // - 現在、recipeNutrient には更新する項目がないため `{}` とする
-    // - 識別対象は `recipeId` と `nutrientId` (この2つは複合ユニークキーそのもののため、既存データが見つかった場合、変更不要。)
+    // ### `recipeNutrients`
+    // # 料理 × 栄養素 マスター を DB に登録処理
+    // - 定義した Recipe(料理) × Nutrient(栄養素) マスター(`const recipeNutrients: RecipeNutrientSeed[] = [{...},{...}]`)
+    // を DB(Prisma) に登録する処理
+
+    // # 料理 × 栄養素 関連データ を1件ずつDB操作へ変換する。
+
+    // # 同じ recipeId × nutrientId があれば更新(update)、なければ新規作成(create)する
+
+    // # Schema の複合ユニークキー"@@unique([recipeId, nutrientId])" を利用する
+
+    // # 現在、recipeNutrient には更新する項目がないため `{}` とする
+
+    // # 識別対象は `recipeId` と `nutrientId` (この2つは複合ユニークキーそのもののため、既存データが見つかった場合、変更不要。)
     // ある
     // → 何も更新しない(update: {},)
 
@@ -1451,11 +1555,16 @@ async function main() {
 
 
 
-    // DiagnosisQuestion
-    // - 質問マスタ
-    // - 質問データを1件ずつDB操作へ変換する
-    // - 同じ質問ID(DiagnosisQuestion.id) が既存レコードにあれば更新(update)、なければ新規作成(create)する
-    // - order: 表示順
+    // ### `diagnosisQuestions`
+    // # 診断質問マスター を DB に登録処理
+    // - 定義した診断質問マスター(`const diagnosisQuestions = [{...},{...}]`)
+    // を DB(Prisma) に 登録する処理
+
+    // # 質問データを1件ずつDB操作へ変換する
+
+    // # 同じ質問ID(DiagnosisQuestion.id) が既存レコードにあれば更新(update)、なければ新規作成(create)する
+
+    // # `order` : 表示順
 
     ...diagnosisQuestions.map((question) =>
       prisma.diagnosisQuestion.upsert({
@@ -1486,17 +1595,22 @@ async function main() {
 
 
 
-    // NutrientRecommendation
-    // - 提案マスタ
-    // - 提案データを1件ずつDB操作へ変換する
-    // - 同じ提案ID(NutrientRecommendation.id) が既存レコードにあれば更新し(update)、なければ新規作成(create)する
+    // ### `nutrientRecommendations`
+    // # 食品・行動提案 × 栄養素 マスター を DB に登録処理
+    // - 定義した 食品・行動提案 × 栄養素 マスター(`const nutrientRecommendations: NutrientRecommendationSeed[] = [{...},{...}]`)
+    // を DB(Prisma) に 登録する処理
+
+    // # 提案データを1件ずつDB操作へ変換する
+
+    // # 同じ提案ID(NutrientRecommendation.id) が既存レコードにあれば更新し(update)、なければ新規作成(create)する
     // 同じ nutrientId・type・title のデータがある？
     // ├─ ある(update)
     // │   → description と sortOrder を更新
     // │
     // └─ ない(create)
     //      → 新しく作成
-    // - nutrientId_type_title: {...} :
+
+    // # `nutrientId_type_title: {...}` :
     // Schema で定義した複合ユニークキー(nutrientId・type・title)を使う
 
     ...nutrientRecommendations.map((recommendation) =>
@@ -1526,7 +1640,7 @@ async function main() {
   );
 }
 
-// .finally(async () => { await prisma.$disconnect();}); で、DB接続リーク防止
+// # `.finally(async () => { await prisma.$disconnect();});` で、DB接続リーク防止
 main()
   .catch((error) => {
     console.error("seed 失敗:", error);

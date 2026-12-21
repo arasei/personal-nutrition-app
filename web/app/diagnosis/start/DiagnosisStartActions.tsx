@@ -78,9 +78,9 @@ export default function DiagnosisStartActions() {
 }
 
 
-// 認証状態に応じて、診断開始画面の操作・表示案内 を切り替える(診断開始ボタン or ゲストで試すボタンを表示する)コンポーネント
+// # 認証状態に応じて、診断開始画面の操作・表示案内 を切り替える(診断開始ボタン or ゲストで試すボタンを表示する)コンポーネント
 function DiagnosisStartContent() {
-  // 認証状態を取得
+  // # 認証状態を取得
   const { authStatus, errorMessage } = useSupabaseSession();
 
 // ## 認証状態別の表示
@@ -98,12 +98,12 @@ function DiagnosisStartContent() {
   if (authStatus === "error") {
     return (
       <div className="space-y-3">
-        {/* 認証情報の取得エラー表示 */}
+        {/* # 認証情報の取得エラー表示 */}
         <ErrorMessage>
           {errorMessage ?? "ユーザー情報の取得に失敗しました"}
         </ErrorMessage>
 
-        {/* ページを再読み込み実行するボタン */}
+        {/* # ページを再読み込み実行するボタン */}
         <Button
           type="button"
           variant="secondary"

@@ -1,23 +1,51 @@
 // web/app/login/page.tsx
 
 // 【全体の概要】
-// # ログインページ
-// # 入口制御(AuthEntryGuard.tsx) 実行後、ログインフォームで入力したメールアドレスとパスワードを受け取り、
-// Supabaseで確認(認証)できれば、ログイン状態を作る、 成功時にホーム画面(/mypage)へ遷移するコンポーネント
-// # ログインフォームの入力・送信・失敗表示を行う
+// # 利用者が入力した メールアドレス・パスワード を 使用してログイン処理を実行する ログインページ
+
+// # ログインフォーム が 入力した メールアドレス と パスワード を受け取り、
+// SupabaseSession で 認証(token)状態 を 確認できれば ログイン状態を作る。そして、入口制御(AuthEntryGuard.tsx) 実行し、成功時 に マイページ(/mypage)へ 遷移する。
+
+// # ログインフォーム の 入力・送信・失敗表示 を行う
 
 
 
 
 // 【役割】
+// # 入口・構成
+// - `/login` の Client Component。
+// - `LoginPage` が `AuthEntryGuard destination="/login"` で `LoginForm` を包む。
+
+// # 処理
+// メールアドレス と パスワード を入力
+// ↓
+// `getSession()` で 現在の状態を再確認
+// ↓
+// session 無しの場合に `signInWithPassword` を実行。
+// 成功後の通常ユーザー状態をガードが検知し、マイページへ遷移する。
+
+// # 入力 と 失敗時
+// - メール形式 と 必須条件 はHTML入力属性で指定する。
+// - `email_not_confirmed` には確認メールの案内、それ以外の認証エラーには入力内容の案内、例外には共通メッセージを表示する。
+// - 送信時に 既存session or 取得エラー がある場合は再読み込みを案内する。
+
+// # 状態管理
+// - 送信中フラグ と ref で重複送信を防ぎ、アンマウント後の応答を反映しない。
+// - ゲスト終了処理は `AuthEntryGuard` と `GuestExitPanel` にある。
+
 // # LoginFormコンポーネント が入力・送信を担当
+
 // # LoginPageコンポーネント が入口制御
 // - LoginPageコンポーネント の 入口制御(AuthEntryGuard.tsx) で認証状態を確認し、認証状態が未ログインの場合だけログインフォーム(LoginFormコンポーネント)を作成。
+
 // # ログインフォームを表示
+
 // # 画面にメールアドレス欄とパスワード欄を表示・入力・入力内容送信・エラー表示
-// # 入力欄の値・エラーメッセージ・ローディング状態をuseStateで管理(入力した内容を一時的に保存する)
-// # ログインボタンが押されたら handleLogin で supabase.auth.signInWithPassword() を実行する
-// - Supabase にメールアドレスとパスワードを送って認証する(Supabaseに「この人は正しいユーザーですか？」と確認する)
+
+// # 入力欄の値・エラーメッセージ・ローディング状態を `useState` で管理(入力した内容を一時的に保存する)
+
+// # ログインボタンが押されたら `handleLogin` で `supabase.auth.signInWithPassword()` を実行する
+// - Supabase にメールアドレスとパスワードを送って認証する(Supabase に「この人は正しいユーザーですか？」と確認する)
 // - 成功なら画面遷移、失敗ならエラーメッセージを表示する
 
 
@@ -26,16 +54,35 @@
 
 
 // 【ポイント】
-// # login/page.tsx は 入口
-// # ログイン画面はClient Component
-// # 認証の本体は supabase.auth.signInWithPassword(...) で行う
-// # ログイン画面の後に、API側で「ログイン済み本人か」を確認する(認証・認可の土台)
-// # client.ts の supabase は、 ブラウザ側から Supabase Auth にアクセスするための共通窓口。
-// - ログイン画面では、 メール入力・パスワード入力し、 supabase.auth.signInWithPassword(...) で認証を行う流れ
-// - その後、ログイン状態を今後使うことで、 診断開始APIで userId を body から受け取らない セッションから user を取得する 他人の diagnosisId を使えないようにする
-// # try / catch / finally によりログイン通信中、認証失敗とは別のエラーが起きた場合の処理を追加
-// # requiredによる必須入力チェックを追加(空欄送信を防ぐ)
+// # `login/page.tsx` は 入口
 
+// # ログイン画面は `Client Component`
+
+// # 認証の本体は `supabase.auth.signInWithPassword(...)` で行う
+
+// # ログイン画面の後に、API側で「ログイン済み本人か」を確認する(認証・認可の土台)
+
+// # `client.ts` の `supabase` は、 ブラウザ側から `Supabase Auth` にアクセスするための共通窓口。
+// - ログイン画面では、 メール入力・パスワード入力し、 supabase.auth.signInWithPassword(...) で認証を行う流れ
+// その後、ログイン状態を今後使うことで、 診断開始API で `userId` を `body` から受け取らない セッションから `user` を取得する 他人の `diagnosisId` を使えないようにする
+
+// # `try` / `catch` / `finally` によりログイン通信中、認証失敗とは別のエラーが起きた場合の処理を追加
+
+// # `required` による必須入力チェックを追加(空欄送信を防ぐため)
+
+// # ログイン後の認証状態は useSupabaseSession を通じて確認・管理する。
+
+// # 認証状態に応じたマイページへの画面遷移は `AuthEntryGuard` が担当する。
+
+// # ログイン処理 と ログイン後の画面遷移 を担当するものは異なる。
+
+// # login/page.tsx : ログイン処理を実行する。
+
+// # Supabase Auth : ログインを処理する。
+
+// # useSupabaseSession : 認証状態を管理する。
+
+// # AuthEntryGuard : 認証状態に応じて画面を移動する。
 
 
 // # ログインする
@@ -53,13 +100,13 @@
 
 
 // # useState
-// - 入力値や表示状態をJavaScript側で持つためのもの
-// - email に メールアドレスを保存・password にパスワードを保存して、入力するたびにstateを更新
-// - ボタンを押したときにSupabaseへ渡すため
+// - 入力値 や 表示状態 を JavaScript側で持ち、管理するためのもの
+// - email に メールアドレスを保存・password にパスワードを保存 して、入力するたびにstateを更新
+// - ボタンを押したときに `Supabase` へ渡すため
 
 // # onSubmit
 // - フォーム送信時に処理を動かす
-// - ボタンを押した時にSupabase Authへログイン要求を送る
+// - ボタンを押した時に `Supabase Auth` へログイン要求を送る
 // ログイン画面は、見た目だけでは意味がなく、ボタン押下で認証処理を呼ぶところまでが本体のため
 
 // # preventDefault()
@@ -67,11 +114,11 @@
 
 // # supabase.auth.signInWithPassword()
 // - 認証の本体
-// - Supabaseにログイン要求を送る
+// - `Supabase` にログイン要求を送る
 
 // # if (error) return;
 // - 失敗時時、ログインさせない
-// - errorがあればエラーメッセージ表示・無ければ成功、マイページへ遷移
+// - `error` があればエラーメッセージ表示・無ければ成功とし、マイページへ遷移
 
 // # finally
 // 最後に必ずやる処理
@@ -85,11 +132,11 @@
 
 
 
-// # login/page.tsx
-// - ログイン処理・入力値・エラー表示を担当する
+// # `login/page.tsx`
+// - ログイン処理・入力値・エラー表示 を担当する
 
-// # Button.tsx
-// - ボタンの共通デザインを担当する
+// # `Button.tsx`
+// - ボタンの共通デザイン を担当する
 
 
 
@@ -173,6 +220,7 @@ import SiteHeader from "@/components/ui/layout/SiteHeader";
 import SiteFooter from "@/components/ui/layout/SiteFooter";
 // # ログイン用の認証状態に応じた入口制御
 import AuthEntryGuard from "@/components/auth/AuthEntryGuard";
+import { useSupabaseSession } from "../_hooks/useSupabaseSession";
 
 
 // ### ログイン用の入口制御 と ログインフォームの分離
@@ -372,7 +420,7 @@ function LoginForm() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* ログインページ専用のヘッダー */}
+      {/* # ログインページ専用のヘッダー */}
       <SiteHeader variant="login" />
 
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-8 sm:px-6 sm:py-10">
