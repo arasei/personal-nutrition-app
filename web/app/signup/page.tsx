@@ -1,60 +1,20 @@
 // web/app/signup/page.tsx
 
 // 【全体の概要】
-// # 新規登録ページコンポーネント
-// # 入口制御(AuthEntryGuard.tsx) 実行後、新規登録フォームで入力したメールアドレスとパスワードを受け取り、Supabase Auth に新しいユーザーを登録するページ
-// - Supabase の管理画面でユーザーを手動作成するのではなく、/signup ページを作り、そこからユーザー登録するため
+// # 新規登録ページ
+// - 未ログインの利用者への新規登録フォームを表示し、Supabase Auth へアカウント作成を要求する 新規登録ページ
+
+// # AuthEntryGuard(入力制御) で 認証状態を確認し、未ログインの場合だけ SignupForm(新規登録フォーム) を表示する。
+
+// # SignupForm は 入力された メールアドレス・パスワード を受け取り、Supabase Auth へ アカウント作成を要求する。
+// - Supabase の管理画面でユーザーを手動作成するのではなく、/signup ページを作り、そこからSupabase Auth に ユーザー登録を要求する流れ
+
+// # SignupForm にて登録内容入力し、送信後の本人確認をメールにて行う。
+// - 新規登録後のメール確認方法は、Supabaseプロジェクトの認証設定に依存する。
+
 // # 登録フォームの入力・送信・成功／失敗表示を行う
 
 
-
-
-
-// 【役割】
-// # 入口・構成
-// - `/signup` の`Client Component`。
-// - `AuthEntryGuard destination="/signup"` の内側に `SignupForm` を置く。
-
-// # 処理
-// メールアドレス と パスワード を入力
-// ↓
-// `getSession()` で セッション不在 を確認
-// ↓
-// `signUp` を実行
-// ↓
-// 成功メッセージ を 設定し入力欄を空にする。
-// HTML で 必須メール と パスワード の `minLength=6` を指定する。
-
-
-// # 失敗時
-// - 既存session や 確認失敗 は 再読み込みを案内する。
-// - 登録エラー と 例外 を画面に表示し、送信ref と マウント状態 で 二重送信・古い応答 を抑止する。
-
-// # 設定との関係
-// - 成功時の文言は 本人確認メール を案内する実装。
-// - 実際のメール確認設定・送信状況 は Supabase側の設定に依存し、このファイルだけでは確定できない。
-// - 通常ユーザー状態になった場合の表示 は 外側のガードが決める。
-
-
-
-// # SignupFormコンポーネント が入力・送信を担当
-
-// # SignupPageコンポーネント が入口制御
-// - SignupPageコンポーネント の 入口制御(AuthEntryGuard.tsx) で認証状態を確認し、認証状態が未ログインの場合だけ新規登録フォーム(SignupFormコンポーネント)を作成。
-
-// # 新規登録フォームを表示
-
-// # 画面に メールアドレス欄 と パスワード欄 を 表示・入力・入力内容送信・エラー表示
-
-// # 入力欄の値・エラーメッセージ・ローディング状態 を useStateで管理(入力した内容を一時的に保存する)
-
-// # 新規登録ボタンが押されたら handleSignup で supabase.auth.signUp() を実行する。
-
-// # Supabase にメールアドレス と パスワード を送って登録する(Supabaseに「このメールアドレスとパスワードで新規登録してください」と 要求する)
-
-// # 登録成功したら本人確認メールの案内 を表示
-// - 本人確認完了後、成功ならユーザーはログインページからログインする。
-// - 失敗ならエラーメッセージを表示する
 
 
 
@@ -77,12 +37,13 @@
 
 // # `required` による必須入力チェックを追加(空欄送信を防ぐ)
 
+// # 新規登録成功メッセージ は Supabase で メール確認を有効にしている現在の運用を前提としている。
 
 
 
 // # `signup/page.tsx`
 // - メールアドレス・パスワード の管理
-// - `Supabase Auth` へ新規登録を依頼
+// - `Supabase Auth` へ 新規登録を依頼
 // - 成功・失敗メッセージを表示
 
 // # `Button.tsx`
@@ -106,81 +67,11 @@
 
 
 
-// 【新規登録の流れ】
-
-// Next.js の signup/page.tsx
-//   ↓
-// Supabase client
-//   ↓
-// Supabase Auth
-//   ↓
-// auth.users にユーザー作成
-
-// # ユーザーが、メールアドレス・パスワードを入力してボタンを押すと
-// supabase.auth.signUp({
-//   email,
-//   password,
-// });
-// を実行
-// これにより、SupabaseのAuth Usersにユーザーが作成される
-
-
-
-
-
-
-
-
-
-
-// 【このファイル内の流れ】
-
-
-// /signup にアクセス
-//   ↓
-// AuthEntryGuard で入口制御
-//   ├─ 認証確認中 → 待機
-//   ├─ 認証取得エラー → エラー表示
-//   ├─ 通常ユーザー → 通常ユーザー向けの処理
-//   ├─ 未ログイン
-//   |       ↓
-//   |     新規登録フォーム表示
-//   |       ↓
-//   |     メールアドレス入力 パスワード入力
-//   |       ↓
-//   |     新規登録ボタンを押す
-//   |       ↓
-//   |     requiredが空欄かチェック
-//   |       ↓
-//   |     handleSignup実行
-//   |       ↓
-//   |     supabase.auth.signUp() の中でSupabase Auth に email / password 送信(認証)
-//   |       ↓
-//   |     成功 → 届いた本人確認メールにて本人確認作業完了するよう案内する。(Confirm Emailが有効な運用を前提)
-//   |     失敗 → エラーメッセージ(errorMessage)表示
-//   |     登録済み → 「ログインはこちら」から /login へ移動
-//   |     例外 → catch で共通エラー表示
-//   |     最後 → finally でisLoading をfalseに戻す
-//.  |
-//   └─ ゲスト
-//        ↓
-//      GuestExitPanel
-//        ├─ キャンセル → ゲスト継続
-//        ├─ 失敗 → エラー表示、フォームは開かない
-//        └─ 終了確認成功
-//             ↓
-//           同じ登録・ログインURLを読み直す
-//             ↓
-//           未ログインを確認してフォーム表示
-
-
-
-
 
 
 "use client";
 
-// # マウント管理・連打防止・入力値 の管理するための
+// # マウント管理・連打防止・入力値 の管理するためのもの
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/Input";
@@ -201,9 +92,11 @@ import AuthEntryGuard from "@/components/auth/AuthEntryGuard";
 
 
 // ### 新規登録用の入口制御(AuthEntryGuard)を配置
-// # ゲスト終了を確認するまでは、新規登録フォームをマウントしないため
+// - ゲスト終了を確認するまでは、新規登録フォームをマウントしないため
+
 // # AuthEntryGuard.tsx にて 未ログイン確認後だけ SignupForm(新規登録画面) を表示する。
-// # `SignupPage` と `SignupForm` を分けたことで、認証状態が ゲストなどの状態へ変わった場合に、フォームを取り外し、フォーム入力用state も破棄できる構成
+
+// # `SignupPage` と `SignupForm` を分けたことで、認証状態が変わった場合(ゲスト・ログアウト etc) に フォームを取り外し、フォーム入力用state(フォーム入力値) や 送信状態 も 破棄できるように分離する構成
 export default function SignupPage() {
   return (
     <AuthEntryGuard destination="/signup">
@@ -215,7 +108,7 @@ export default function SignupPage() {
 
 // ### 入力・送信を担当するフォームを定義
 
-// ### フォーム入力値・処理状態 を管理
+// ### フォーム入力値・処理状態 を管理・監視
 
 // # 入力値はフォームで管理する。
 // - ゲスト状態などへ変化して取り外されると、入力用stateも破棄される。
@@ -233,11 +126,11 @@ function SignupForm() {
   // # 入力内容を送信中・読み込み中・ボタン無効化の表示 を管理
   const [isLoading, setIsLoading] = useState(false);
 
-  // # フォームが現在マウントされているかの印を管理
+  // # フォームが現在マウントされているかの印を監視
   // - isMountedRef は、送信済みリクエストをキャンセルしない。
-  // マウントされていない場合の状態更新を止めるためのもの
+  // - マウントされていない場合の状態更新を止めるためのもの
   const isMountedRef = useRef(false);
-  // # フォーム送信処理実行中かどうかの印を管理
+  // # フォーム送信処理実行中かどうかの印を監視
   // - 送信処理の重複を止めるため
   const inFlightRef = useRef(false);
 
@@ -245,11 +138,11 @@ function SignupForm() {
   // ### フォームのマウント状態を管理する useEffect
   useEffect(() => {
     // # フォームがマウント時の処理
-    // # 現在、マウントしている状態の印(true)にする
+    // - 現在、マウントしている状態の印(true)にする
     isMountedRef.current = true;
 
     // # フォームがアンマウント時(取り外し時)の処理
-    // # 取り外された場合、マウントしていない状態の印(false)にする
+    // - 取り外された場合、マウントしていない状態の印(false)にする
     return () => {
       isMountedRef.current = false;
     };
@@ -289,7 +182,9 @@ function SignupForm() {
     try {
 
       // ### 現在の認証情報(session)が正しいかどうかチェック
-      // # 入口制御実行後(AuthEntryGuard)に別タブなどでゲスト状態へ変わった場合にも可能な範囲でフォーム送信を止める確認処理
+
+      // # 入口制御(AuthEntryGuard.tsx)実行し、フォーム表示後に別タブなどで認証状態が変わっていないか、新規登録要求を送る直前に再確認する。
+      // - 別タブなどでゲスト状態へ変わった場合にも可能な範囲でフォーム送信を止める確認処理
 
       // # 現在のsession(認証) を取得
       // - フォーム送信直前の session を取得し、確認
@@ -325,7 +220,8 @@ function SignupForm() {
         return;
       }
 
-      // # 返ってきたオブジェクトからerrorプロパティだけ取り出しerrorという変数に入れ、扱う。
+      // # 新規登録処理失敗通知データ
+      // - 返ってきたオブジェクトからerrorプロパティだけ取り出しerrorという変数に入れ、扱う。
       const error = result.error;
 
       // # 新規登録処理失敗の場合の エラー処理
@@ -340,7 +236,7 @@ function SignupForm() {
         return;
       }
 
-      // # 新規登録処理成功の場合の 成功処理
+      // ### 新規登録処理成功の場合の 成功処理
 
       // # 新規登録処理成功の場合の 成功メッセージ・案内 表示
       // - 届いた本人確認メールにて本人確認作業完了するよう案内する。
@@ -364,7 +260,7 @@ function SignupForm() {
       setErrorMessage(
         "新規登録中に予期しないエラーが発生しました。時間をおいて再度お試しください。"
       );
-    // # try内の 新規登録処理成功・新規登録処理失敗・途中の return でも最後に必ず実行する処理
+    // ### try内の 新規登録処理成功・新規登録処理失敗・途中の return でも最後に必ず実行する処理
     } finally {
       // # フォーム送信処理実行中の印を解除する
       // - 重複実行防止のため
@@ -383,7 +279,7 @@ function SignupForm() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* # 新規登録ページ専用のヘッダー */}
+      {/* ### 新規登録ページ専用のヘッダー */}
       <SiteHeader variant="signup" />
 
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-8 sm:px-6 sm:py-10">
@@ -402,32 +298,29 @@ function SignupForm() {
         </header>
 
         {/*
-          # 入力フォーム
+          ### 入力フォーム
           - ひとまとまりの入力エリア(メールアドレス・パスワード)
-          - 新規登録ボタンを押した時にフォームの内容を送信し、"handleSignup" を呼び出し、新規登録処理を実行。
 
-          # htmlFor と id を メールアドレスに追加することで、label と input を "email" という名前で紐づけることができる
-          「メールアドレス」という文字をクリック
-          ↓
-          メールアドレス入力欄にカーソルが入る
+          # 新規登録ボタンを押した時にフォームの内容を送信し、"handleSignup" を呼び出し、新規登録処理を実行。
         */}
         <Card className="mt-8">
           <form
             onSubmit={handleSignup}
             className="space-y-5"
           >
-            {/* # メールアドレス入力欄 */}
+            {/* ### メールアドレス入力欄 */}
             <div className="space-y-2">
               <Label htmlFor="email">
                 メールアドレス
               </Label>
 
               {/*
-                # required : 入力必須項目
-                # ブラウザー標準の入力検証。
-                # requiredによる未入力、type="email"による形式の不備がある場合は、
+                # required : 入力必須項目・ブラウザー標準の入力検証。
+                - requiredによる未入力、type="email"による形式の不備がある場合は、
                 通常のフォーム送信を止め、ブラウザーが入力案内を表示する。
-                - この検証自体はerrorMessageを設定しない。
+
+                # この検証自体はerrorMessageを設定しない。
+                - 入力案内はブラウザーが表示し、errorMessageとは別に扱う。
               */}
               <Input
                 id="email"
@@ -442,17 +335,20 @@ function SignupForm() {
             </div>
 
 
-            {/* # パスワード入力欄 */}
+            {/* ### パスワード入力欄 */}
             <div className="space-y-2">
               <Label htmlFor="password">
                 パスワード
               </Label>
 
               {/*
-                # required : 入力必須項目
+                # required : 入力必須項目・ブラウザー標準の入力検証。
                 - requiredによって未入力を、minLengthによって入力されたパスワードの最小文字数を検証する。
-                # 条件を満たさない場合、ブラウザーが通常のフォーム送信を止める。
+                - 条件を満たさない場合、通常のフォーム送信を止め、ブラウザーが入力案内を表示する。
+
                 # この検証自体はerrorMessageを設定しない。
+                - 入力案内はブラウザーが表示し、errorMessageとは別に扱う。
+
 
                 # autoComplete : 入力欄の用途、自動入力可能
                 - signup(新規登録) の場合
@@ -474,8 +370,10 @@ function SignupForm() {
             </div>
 
             {/*
-              # アプリの処理で設定したエラー表示(session確認失敗・認証、登録処理の失敗・例外 etc)
+              ### アプリの処理で設定したエラー表示(session確認失敗・認証、登録処理の失敗・例外 etc)
+
               # required などのブラウザー標準の入力案内とは別に扱う。
+
               # error を受け取った場合だけ {errorMessage} を表示
               - errorMessage が空文字の場合、表示しない。
             */}
@@ -485,7 +383,7 @@ function SignupForm() {
               </ErrorMessage>
             )}
 
-            {/* # 成功表示 */}
+            {/* ### 成功表示 */}
             {/*
               # successMessage が空 の場合
               - 何も表示しない
@@ -502,11 +400,12 @@ function SignupForm() {
               </SuccessMessage>
             )}
 
-            {/* # 新規登録ボタン */}
+            {/* ### 新規登録ボタン */}
             {/*
               # disabled={isLoading}
               - 通信中はボタンを無効化する
               - isLoading が true の時、disabled を有効にする(二重送信防止)
+
               # type="submit"
               - フォーム送信
             */}
@@ -521,7 +420,7 @@ function SignupForm() {
         </Card>
 
         {/*
-          # ログインページ(/login)への遷移リンク
+          ### ログインページ(/login)への遷移リンク
           - 既存アカウントを持つ人が新規登録ページからログインページへ移動できるように
           - 「ログインはこちら」は文章の一部なので、通常の Link を使用する
         */}
@@ -536,7 +435,7 @@ function SignupForm() {
         </p>
 
         {/*
-          # トップページ(/)への遷移リンク
+          ### トップページ(/)への遷移リンク
           - 「トップページへ戻る」は単独で配置するページ移動のため、LinkButton を使用する
         */}
         <div className="mt-3 text-center">
@@ -549,7 +448,7 @@ function SignupForm() {
         </div>
       </main>
 
-      {/* # 共通のページフッター */}
+      {/* ### 共通のページフッター */}
       <SiteFooter />
     </div>
   );

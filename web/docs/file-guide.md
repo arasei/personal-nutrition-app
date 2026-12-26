@@ -21,11 +21,14 @@
   → 診断開始ページ
       → 未ログインならゲスト認証を明示的に開始
       → 「診断を始める」
-          → 開始API → 新しい User 作成 or 既存 User を使用・新しい Diagnosis 作成 → 質問1
-              → 質問API → AnswerForm
-                  → 回答API → 回答保存・次の質問
-                  → 最終回答でスコア保存・診断完了
-                      → 結果API → チャート・ランキング・提案
+          → 開始API
+              → 既存のUser を使用し、存在しなければ 新規User作成。
+              → 診断開始ごとに新しいDiagnosisを作成。
+              → 質問1
+                  → 質問API → AnswerForm
+                      → 回答API → 回答保存・次の質問
+                      → 最終回答でスコア保存・診断完了
+                          → 結果API → チャート・ランキング・提案
 
 通常ユーザーのマイページ
   → 履歴一覧API → 履歴画面
@@ -725,13 +728,17 @@ DBモデルと制約の定義。[ソースを開く](../prisma/schema.prisma)
 
 | 型 | 主な用途 |
 |---|---|
-| `ApiErrorResponse` | `success: false` と任意のmessage |
-| `StartDiagnosisRequest / StartDiagnosisResponse` | 空オブジェクト型の開始入力、成功時のdiagnosisId |
+| `ApiErrorResponse` | `success: false` と 任意のmessage |
+| `StartDiagnosisRequest` | 診断開始APIへ送るデータ |
+| `StartDiagnosisResponse` | 診断開始成功時の `diagnosisId` |
 | `DiagnosisStepResponse` | 質問、全質問数、最終問フラグ |
-| `SaveDiagnosisAnswersRequest / SaveDiagnosisAnswersResponse` | 回答の送信項目、成功時のnextHref |
-| `ResultRankingItem / ResultDiffRankingItem` | 栄養素のスコア、差分と表示ラベル |
+| `SaveDiagnosisAnswersRequest` | 回答保存APIへ送るデータ |
+| `SaveDiagnosisAnswersResponse` | 回答保存成功時の`nextHref` |
+| `ResultRankingItem` | 栄養素のスコア |
+| `ResultDiffRankingItem` | 前回との差分と表示ラベル |
 | `RecommendationType`、`ResultRecommendation` と各Item型 | 食品・行動提案、食品、料理 |
-| `ResultComparison / DiagnosisResultResponse` | 比較可否と結果全体 |
+| `ResultComparison` | 比較可否 と 差分データ の組み合わせ |
+| `DiagnosisResultResponse` | 診断結果API全体のレスポンス |
 | `DiagnosisHistoryLowNutrient / DiagnosisHistoryItem / GetDiagnosisHistoryResponse` | 履歴一覧の低スコア栄養素と診断 |
 | `DiagnosisHistoryDetailScore / DiagnosisHistoryDetailDifference / GetDiagnosisHistoryDetailResponse` | 詳細スコアと前回比較 |
 
